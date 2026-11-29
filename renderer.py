@@ -1,265 +1,234 @@
-from datetime import date, datetime, timedelta
-import html
+from collections import Counter
+from datetime import date, datetime
+from html import escape
 import json
 import os
-import re
-from urllib.parse import quote
 
 from config import (
+    contains_previo_or_previa,
     get_spain_timezone,
     get_time_slot,
     normalize_search_text,
 )
 from rules import (
-    contains_previo_or_previa,
     event_similarity_key,
     is_event_allowed_by_futbolenlatv_rules,
     normalize_competition_label,
 )
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_PATH = os.path.join(BASE_DIR, "templates", "agenda.html")
+CSS_PATH = os.path.join(BASE_DIR, "static", "agenda.css")
+JS_PATH = os.path.join(BASE_DIR, "static", "agenda.js")
 
-def _filter_sport_tv_guide_events_for_agenda(
-    sport_tv_guide_events: list[dict] | None,
-    today_date: date,
-    spain_tz,
-) -> list[dict]:
-    """Filtra y normaliza eventos de sport-tv-guide.live aplicando las mismas reglas que FUTBOLENLATV."""
-    if not sport_tv_guide_events:
-        return []
 
-    filtered: list[dict] = []
-    seen_keys: set[tuple[str, str, str, str]] = set()
+def _read_text_file(path: str) -> str:
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
 
-    for ev in sport_tv_guide_events:
-        if not isinstance(ev, dict):
+
+def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
+    spain_tz = get_spain_timezone()
+    today_date = datetime.now(spain_tz).date()
+    fecha_act = datetime.now(spain_tz).strftime("%d/%m/%Y - %H:%M")
+
+    unified_events = []
+    for ev in (futbolenlatv_events or []):
+        if contains_previo_or_previa(ev.get("competicion", ""), ev.get("evento", "")):
             continue
+        ev_copy = dict(ev)
+        src = str(ev_copy.get("source") or "futbolenlatv").strip().lower()
+        if src not in {"futbolenlatv", "fctv33"}:
+            src = "futbolenlatv"
+        ev_copy["source"] = src
+        if src != "futbolenlatv":
+            ev_copy["is_filtered"] = False
+        unified_events.append(ev_copy)
 
-        evento_raw = str(ev.get("evento", "")).strip()
-        comp_raw = str(ev.get("competicion", "")).strip()
-        deporte_raw = str(ev.get("deporte", "")).strip()
-        hora = str(ev.get("hora", "")).strip()
-        canales = ev.get("canales") or []
-
-        if not evento_raw or not hora or not canales:
+    for stg in (sport_tv_guide_events or []):
+        if contains_previo_or_previa(stg.get("competicion", ""), stg.get("evento", "")):
             continue
-        if contains_previo_or_previa(evento_raw, comp_raw):
-            continue
+        try:
+            ev_d = date.fromisoformat(str(stg.get("date_iso", "")))
+        except ValueError:
+            ev_d = today_date
 
-        date_iso = str(ev.get("date_iso", "")).strip()
-        ev_date = today_date
-        if date_iso:
-            try:
-                ev_date = date.fromisoformat(date_iso[:10])
-            except ValueError:
-                ev_date = today_date
-
-        allowed, is_fav, final_sport, final_icon, final_comp, final_event, comp_key = (
-            is_event_allowed_by_futbolenlatv_rules(
-                sport_label=deporte_raw,
-                competition_label=comp_raw,
-                event_title=evento_raw,
-                raw_lines=[evento_raw, comp_raw, deporte_raw],
-            )
+        allowed, is_fav, final_sport, final_icon, final_comp, final_event, comp_key = is_event_allowed_by_futbolenlatv_rules(
+            sport_label=stg.get("deporte", ""),
+            competition_label=stg.get("competicion", ""),
+            event_title=stg.get("evento", ""),
+            raw_lines=[stg.get("evento", ""), stg.get("competicion", "")],
         )
         if not allowed:
             continue
 
-        dedup_key = (
-            ev_date.isoformat(),
-            hora,
-            normalize_search_text(final_comp),
-            normalize_search_text(final_event),
-        )
-        if dedup_key in seen_keys:
-            continue
-        seen_keys.add(dedup_key)
-
-        try:
-            t_obj = datetime.strptime(hora, "%H:%M").time()
-        except ValueError:
-            t_obj = datetime.strptime("00:00", "%H:%M").time()
-        ev_ts = int(
-            datetime.combine(ev_date, t_obj).replace(tzinfo=spain_tz).timestamp() * 1000
-        )
-
-        filtered.append({
-            "date_iso": ev_date.isoformat(),
-            "ts": ev_ts,
-            "fecha_label": "Hoy" if ev_date == today_date else ev_date.strftime("%d/%m"),
-            "hora": hora,
+        unified_events.append({
+            "date_obj": ev_d,
+            "hora": str(stg.get("hora", "")),
             "deporte": final_sport,
             "icono": final_icon,
             "competicion": final_comp,
             "evento": final_event,
+            "tv_list": [str(c.get("name", "")) for c in (stg.get("canales") or []) if c.get("name")],
+            "stg_channels": stg.get("canales") or [],
+            "fctv_url": "",
+            "is_filtered": False,
+            "is_configured": True,
             "comp_key": comp_key,
-            "is_filtered": bool(is_fav),
-            "canales": canales,
+            "source": "cdnlive",
         })
 
-    filtered.sort(key=lambda x: (x["date_iso"], x["hora"], normalize_search_text(x["evento"])))
-    return filtered
+    unified_events.sort(key=event_similarity_key)
+    futbolenlatv_events = unified_events
 
-
-def _serialize_events_for_js(events_list: list[dict], today_date: date, spain_tz) -> list[dict]:
-    """Convierte la lista interna de eventos en estructuras JSON seguras para el frontend."""
-    serialized: list[dict] = []
-    for ev in events_list:
-        ev_date: date = ev.get("date_obj") or today_date
-        hora = str(ev.get("hora", "")).strip()
-        try:
-            t_obj = datetime.strptime(hora, "%H:%M").time()
-        except ValueError:
-            t_obj = datetime.strptime("00:00", "%H:%M").time()
-        ev_ts = int(
-            datetime.combine(ev_date, t_obj).replace(tzinfo=spain_tz).timestamp() * 1000
-        )
-
-        tv_items: list[dict] = []
-        seen_tv = set()
-        for ch in (ev.get("tv_list") or []):
-            ch_str = str(ch).strip()
-            if not ch_str:
-                continue
-            ch_key = normalize_search_text(ch_str)
-            if ch_key in seen_tv:
-                continue
-            seen_tv.add(ch_key)
-            tv_items.append({
-                "name": ch_str,
-                "url": f"https://www.google.com/search?q={quote(ch_str)}",
-            })
-
-        serialized.append({
-            "date_iso": ev_date.isoformat(),
-            "ts": ev_ts,
-            "fecha_label": "Hoy" if ev_date == today_date else ev_date.strftime("%d/%m"),
-            "hora": hora,
-            "deporte": str(ev.get("deporte", "")).strip(),
-            "icono": str(ev.get("icono", "⚽")).strip(),
-            "competicion": normalize_competition_label(str(ev.get("competicion", "")).strip()),
-            "evento": str(ev.get("evento", "")).strip(),
-            "comp_key": str(ev.get("comp_key", "")).strip(),
-            "is_filtered": bool(ev.get("is_filtered", False)),
-            "source": str(ev.get("source", "futbolenlatv")).strip(),
-            "fctv_url": str(ev.get("fctv_url", "")).strip(),
-            "tv_items": tv_items,
-        })
-    return serialized
-
-
-def generate_html(
-    events: list[dict],
-    sport_tv_guide_events: list[dict] | None = None,
-    output_path: str = "index.html",
-) -> str:
-    """Genera el archivo HTML estático con los datos serializados de la agenda."""
-    spain_tz = get_spain_timezone()
-    now_spain = datetime.now(spain_tz)
-    today_date = now_spain.date()
-    tomorrow_date = today_date + timedelta(days=1)
-
-    events_today_tomorrow = [
-        ev for ev in events
-        if (ev.get("date_obj") or today_date) in (today_date, tomorrow_date)
-    ]
-    events_today_tomorrow.sort(key=event_similarity_key)
-
-    filtered_stg_events = _filter_sport_tv_guide_events_for_agenda(
-        sport_tv_guide_events=sport_tv_guide_events,
-        today_date=today_date,
-        spain_tz=spain_tz,
+    slot_counts = Counter(
+        get_time_slot(event["hora"])
+        for event in futbolenlatv_events
+        if event["date_obj"] == today_date and str(event.get("source") or "").lower() != "cdnlive"
     )
+    total_cnt = sum(1 for event in futbolenlatv_events if event["date_obj"] > today_date)
 
-    js_events = _serialize_events_for_js(events_today_tomorrow, today_date, spain_tz)
-    js_stg_events = filtered_stg_events
+    def clean_key(s):
+        return normalize_search_text(s)
 
-    initial_slot = get_time_slot(now_spain.strftime("%H:%M"))
+    rows_list = []
+    if not futbolenlatv_events:
+        rows_list.append(
+            '<div class="empty-state">😴 No hay eventos disponibles en este momento.</div>'
+        )
+    else:
+        for ev in futbolenlatv_events:
+            tv_badges_list = []
+            if ev.get("source") == "cdnlive":
+                for ch_obj in ev.get("stg_channels", []):
+                    raw_ch_name = str(ch_obj.get("name", "")).strip()
+                    raw_ch_country = str(ch_obj.get("country", "")).strip()
+                    if not raw_ch_name:
+                        continue
+                    safe_ch_name = escape(raw_ch_name, quote=True)
+                    safe_ch_country = escape(raw_ch_country, quote=True)
+                    tv_badges_list.append(
+                        f'<a href="#reproductor" class="channel-action stg-cdn-channel" data-ch-name="{safe_ch_name}" data-ch-country="{safe_ch_country}">▶ {safe_ch_name}</a>'
+                    )
+            else:
+                for channel in ev["tv_list"]:
+                    safe_channel = escape(str(channel), quote=True)
+                    tv_badges_list.append(
+                        f'<span class="tv-badge" title="Canal {safe_channel}">{safe_channel}</span>'
+                    )
 
-    channels_data = []
-    if os.path.exists("channels.json"):
-        try:
+            if ev.get("fctv_url"):
+                fctv_safe_url = escape(ev["fctv_url"], quote=True)
+                tv_badges_list.append(
+                    f'<a href="{fctv_safe_url}" target="_blank" class="channel-action" title="Ver en FCTV33">▶ FCTV33</a>'
+                )
+
+            tv_badges = "".join(tv_badges_list)
+
+            ev_date = ev["date_obj"]
+            if ev_date == today_date:
+                date_badge_html = '<span class="date-badge today">Hoy</span>'
+            else:
+                date_badge_html = f'<span class="date-badge">{ev_date.strftime("%d/%m")}</span>'
+
+            slot = get_time_slot(ev["hora"])
+            safe_slot = escape(clean_key(slot), quote=True)
+
+            search_text = normalize_search_text(
+                " ".join(
+                    [str(ev_date), ev["hora"], ev["deporte"], ev["competicion"], ev["evento"], *ev["tv_list"]]
+                )
+            )
+            safe_search = escape(search_text, quote=True)
+
+            if ev["hora"] == "LIVE":
+                safe_time = '<span class="time-badge" style="background:#10b981;">LIVE</span>'
+                event_timestamp = int(datetime.now(spain_tz).timestamp() * 1000)
+            else:
+                try:
+                    time_obj = datetime.strptime(ev["hora"], "%H:%M").time()
+                except ValueError:
+                    time_obj = datetime.strptime("00:00", "%H:%M").time()
+                event_datetime = datetime.combine(ev_date, time_obj).replace(tzinfo=spain_tz)
+                event_timestamp = int(event_datetime.timestamp() * 1000)
+                safe_time = f'<span class="time-badge">{escape(str(ev["hora"]))}</span>'
+
+            safe_timestamp = str(event_timestamp)
+            safe_date_str = escape(ev_date.isoformat(), quote=True)
+            safe_sport_key = escape(clean_key(ev["deporte"]), quote=True)
+            safe_source = escape(clean_key(ev.get("source", "futbolenlatv")), quote=True)
+            safe_comp_key = escape(str(ev.get("comp_key", "")), quote=True)
+            safe_icon = escape(str(ev["icono"]))
+            safe_sport = escape(str(ev["deporte"]))
+            safe_competition = escape(normalize_competition_label(str(ev["competicion"])))
+            safe_event = escape(str(ev["evento"]))
+
+            is_fav_ev = bool(ev["is_filtered"]) and (ev.get("source") == "futbolenlatv")
+            is_filtered_str = str(is_fav_ev).lower()
+            is_configured_str = str(ev["is_configured"]).lower()
+
+            favorite_pin_html = (
+                '<span class="favorite-pin" title="Favorito" aria-label="Favorito">📌</span>'
+                if is_fav_ev else ""
+            )
+            comp_html = (
+                f'<span class="comp-meta">({favorite_pin_html}{safe_competition})</span>'
+                if safe_competition else ""
+            )
+
+            rows_list.append(
+                f'<div class="stg-event-card" data-date="{safe_date_str}" data-ts="{safe_timestamp}" data-time="{escape(str(ev["hora"]))}" data-slot="{safe_slot}" data-sport="{safe_sport_key}" data-source="{safe_source}" data-comp-key="{safe_comp_key}" data-filtered="{is_filtered_str}" data-configured="{is_configured_str}" data-search="{safe_search}">'
+                f'<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">'
+                f'{date_badge_html}'
+                f'{safe_time}'
+                f'<span class="sport-tag">{safe_icon} {safe_sport}</span>'
+                f'{comp_html}'
+                f'<strong class="stg-event-title" style="color: #fff; font-size: 0.9rem;">{safe_event}</strong>'
+                f'</div>'
+                f'<div class="stg-channels-row">{tv_badges}</div>'
+                f'</div>'
+            )
+
+    futbolenlatv_rows_html = "".join(rows_list)
+    filtered_stg_events = [
+        stg for stg in (sport_tv_guide_events or [])
+        if not contains_previo_or_previa(stg.get("competicion", ""), stg.get("evento", ""))
+    ]
+    safe_stg_json = json.dumps(filtered_stg_events, ensure_ascii=False).replace("</", "<\\/")
+
+    embedded_channels = []
+    try:
+        if os.path.exists("channels.json"):
             with open("channels.json", "r", encoding="utf-8") as f:
                 raw_ch = json.load(f)
-                if isinstance(raw_ch, list):
-                    channels_data = raw_ch
-                elif isinstance(raw_ch, dict):
-                    channels_data = raw_ch.get("channels") or raw_ch.get("data") or []
-        except Exception:
-            channels_data = []
+            if isinstance(raw_ch, list):
+                embedded_channels = raw_ch
+            elif isinstance(raw_ch, dict):
+                embedded_channels = (
+                    raw_ch.get("channels")
+                    or raw_ch.get("data", {}).get("channels")
+                    or raw_ch.get("data")
+                    or []
+                )
+    except Exception:
+        embedded_channels = []
 
-    events_json = json.dumps(js_events, ensure_ascii=False).replace("</", "<\\/")
-    stg_events_json = json.dumps(js_stg_events, ensure_ascii=False).replace("</", "<\\/")
-    channels_json = json.dumps(channels_data, ensure_ascii=False).replace("</", "<\\/")
+    safe_channels_json = json.dumps(embedded_channels, ensure_ascii=False).replace("</", "<\\/")
 
-    generated_at_str = now_spain.strftime("%d/%m/%Y %H:%M")
+    html_template = _read_text_file(TEMPLATE_PATH)
+    agenda_css = _read_text_file(CSS_PATH)
+    agenda_js = _read_text_file(JS_PATH)
 
-    html_content = f"""<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Agenda Deportiva</title>
-  <link rel="stylesheet" href="static/agenda.css" />
-</head>
-<body data-initial-slot="{html.escape(initial_slot)}" data-today-iso="{html.escape(today_date.isoformat())}">
-  <header class="app-header">
-    <div class="header-top">
-      <div>
-        <h1>Agenda Deportiva</h1>
-        <p class="subtitle">Actualizado: {html.escape(generated_at_str)} (Europa/Madrid)</p>
-      </div>
-      <div class="header-actions">
-        <input
-          id="searchInput"
-          type="search"
-          placeholder="Buscar equipo, competición o canal..."
-          aria-label="Buscar evento o canal"
-        />
-        <button id="clearSearchBtn" type="button" title="Limpiar búsqueda">Limpiar</button>
-      </div>
-    </div>
-
-    <nav class="tabs-bar" role="tablist" aria-label="Franjas horarias y secciones">
-      <button class="tab-btn" data-tab="favoritos" role="tab" aria-selected="false">⭐ Favoritos</button>
-      <button class="tab-btn" data-tab="madrugada" role="tab" aria-selected="false">🌙 Madrugada</button>
-      <button class="tab-btn" data-tab="manana" role="tab" aria-selected="false">🌅 Mañana</button>
-      <button class="tab-btn" data-tab="tarde" role="tab" aria-selected="false">☀️ Tarde</button>
-      <button class="tab-btn" data-tab="noche" role="tab" aria-selected="false">🌃 Noche</button>
-      <button class="tab-btn" data-tab="proximamente" role="tab" aria-selected="false">📅 Próximamente</button>
-    </nav>
-  </header>
-
-  <main id="mainContent" class="main-content">
-    <section id="agendaSection" class="agenda-section">
-      <div id="statusBar" class="status-bar"></div>
-      <div id="eventsContainer" class="events-list"></div>
-    </section>
-
-    <section id="streamsSection" class="streams-section">
-      <div class="stream-card">
-        <h2>NUVIO Live Sports</h2>
-        <p>Enlace directo a la parrilla de eventos deportivos en vivo.</p>
-        <a class="stream-link" href="https://nuviosports.xyz" target="_blank" rel="noopener noreferrer">Abrir NUVIO Live Sports</a>
-      </div>
-
-      <div class="stream-card">
-        <h2>CDN Live TV</h2>
-        <p>Canales y emisiones disponibles en CDN Live TV.</p>
-        <a class="stream-link" href="https://cdnlivetv.tv" target="_blank" rel="noopener noreferrer">Abrir CDN Live TV</a>
-        <div id="cdnChannelsContainer" class="cdn-channels"></div>
-      </div>
-    </section>
-  </main>
-
-  <script id="agenda-data" type="application/json">{events_json}</script>
-  <script id="stg-agenda-data" type="application/json">{stg_events_json}</script>
-  <script id="channels-data" type="application/json">{channels_json}</script>
-  <script src="static/agenda.js"></script>
-</body>
-</html>
-"""
-
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html_content)
-
-    return output_path
+    html = html_template.replace("{AGENDA_CSS}", agenda_css)
+    html = html.replace("{AGENDA_JS}", agenda_js)
+    html = html.replace("{FECHA_ACT}", fecha_act)
+    html = html.replace("{MADRUGADA_CNT}", str(slot_counts["madrugada"]))
+    html = html.replace("{MANANA_CNT}", str(slot_counts["manana"]))
+    html = html.replace("{TARDE_CNT}", str(slot_counts["tarde"]))
+    html = html.replace("{NOCHE_CNT}", str(slot_counts["noche"]))
+    html = html.replace("{TOTAL_CNT}", str(total_cnt))
+    html = html.replace("{TODAY_DATE_STR}", today_date.isoformat())
+    html = html.replace("{FUTBOLENLATV_ROWS_HTML}", futbolenlatv_rows_html)
+    html = html.replace("{SPORT_TV_GUIDE_EVENTS_JSON}", safe_stg_json)
+    html = html.replace("{EMBEDDED_CHANNELS_JSON}", safe_channels_json)
+    return html
