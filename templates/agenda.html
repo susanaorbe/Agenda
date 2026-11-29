@@ -69,9 +69,14 @@
             </div>
         </div>
 
-        <div class="search-wrapper" style="position: relative; margin-bottom: 12px;">
-            <input type="text" id="agendaSearch" placeholder="Buscar por hora, competición o evento..." oninput="toggleClearBtn('agendaSearch', 'clearAgendaSearch'); applyFilters()" style="width: 100%; padding: 10px 36px 10px 14px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-main); font-size: 0.9rem;">
-            <button type="button" id="clearAgendaSearch" onclick="clearSearchInput('agendaSearch', 'clearAgendaSearch', applyFilters)" title="Borrar búsqueda" style="display: none; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); font-size: 1rem; font-weight: 700; cursor: pointer; padding: 2px 6px; line-height: 1;">✕</button>
+        <div class="search-wrapper" style="display: flex; gap: 8px; align-items: center; margin-bottom: 12px;">
+            <div style="position: relative; flex: 1; min-width: 0;">
+                <input type="text" id="agendaSearch" placeholder="Buscar por hora, evento o canal..." oninput="toggleClearBtn('agendaSearch', 'clearAgendaSearch'); applyFilters()" style="width: 100%; padding: 10px 36px 10px 14px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-main); font-size: 0.9rem;">
+                <button type="button" id="clearAgendaSearch" onclick="clearSearchInput('agendaSearch', 'clearAgendaSearch', applyFilters)" title="Borrar búsqueda" style="display: none; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); font-size: 1rem; font-weight: 700; cursor: pointer; padding: 2px 6px; line-height: 1;">✕</button>
+            </div>
+            <select id="agendaCompetitionFilter" onchange="applyFilters()" aria-label="Filtrar por competición" style="padding: 10px 12px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-main); font-size: 0.9rem; max-width: 280px; cursor: pointer;">
+                <option value="">Todas las competiciones</option>
+            </select>
         </div>
     </div>
 
