@@ -152,13 +152,35 @@ function normalizeTimeQuery(rawQuery) {
     return '';
 }
 
+function extractCardCompetitionName(tr) {
+    if (!tr) return '';
+    const compEl = tr.querySelector('.comp-meta');
+    if (compEl) {
+        const clone = compEl.cloneNode(true);
+        clone.querySelectorAll('.favorite-pin').forEach(pin => pin.remove());
+        let txt = (clone.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.startsWith('(') && txt.endsWith(')') && txt.length >= 2) {
+            txt = txt.slice(1, -1).trim();
+        }
+        if (txt) return txt;
+    }
+    const sportTag = (tr.querySelector('.sport-tag')?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (sportTag) {
+        return sportTag.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
+    }
+    return '';
+}
+
 function matchesTimeOrTextSearch(tr, rawQuery) {
     const trimmed = (rawQuery || '').trim();
     if (!trimmed) return true;
 
     const rowTime = (tr.getAttribute('data-time') || '').trim();
-    const compText = cleanStr(tr.querySelector('.comp-meta')?.textContent || '');
     const eventText = cleanStr(tr.querySelector('.stg-event-title')?.textContent || '');
+    const channelTexts = Array.from(
+        tr.querySelectorAll('.stg-channels-row .tv-badge, .stg-channels-row .stg-cdn-channel, .stg-channels-row .channel-action')
+    ).map(el => cleanStr((el.textContent || '').replace(/^▶\s*/, '')));
+    const channelsCombined = channelTexts.join(' ');
     const normQuery = cleanStr(trimmed);
 
     const timeNorm = normalizeTimeQuery(trimmed);
@@ -190,7 +212,7 @@ function matchesTimeOrTextSearch(tr, rawQuery) {
         }
     }
 
-    return compText.includes(normQuery) || eventText.includes(normQuery);
+    return eventText.includes(normQuery) || channelsCombined.includes(normQuery);
 }
 
 function updateStickyHeadingOffset() {
@@ -720,6 +742,8 @@ function scrollToTargetEvent(forceScroll = false) {
 }
 
 window.addEventListener('load', async () => {
+    const chkCdn = document.getElementById('chk-cdnlive');
+    if (chkCdn) chkCdn.checked = true;
     await initApp();
     highlightPreviousEvents();
     setInterval(highlightPreviousEvents, 60000);
@@ -737,10 +761,42 @@ if ('ResizeObserver' in window) {
     }
 }
 
+function syncCompetitionDropdown(cards) {
+    const selectEl = document.getElementById('agendaCompetitionFilter');
+    if (!selectEl) return;
+
+    const currentSelected = selectEl.value;
+    const compMap = new Map();
+
+    for (const tr of cards) {
+        const rawComp = extractCardCompetitionName(tr);
+        const normKey = cleanStr(rawComp);
+        if (rawComp && normKey && !compMap.has(normKey)) {
+            compMap.set(normKey, rawComp);
+        }
+    }
+
+    const sortedComps = Array.from(compMap.entries()).sort((a, b) =>
+        a[1].localeCompare(b[1], 'es', { sensitivity: 'base', numeric: true })
+    );
+
+    const optionsHtml = ['<option value="">Todas las competiciones</option>'];
+    for (const [normKey, displayLabel] of sortedComps) {
+        const escapedVal = normKey.replace(/"/g, '&quot;');
+        const escapedLbl = displayLabel.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        optionsHtml.push(`<option value="${escapedVal}">${escapedLbl}</option>`);
+    }
+
+    selectEl.innerHTML = optionsHtml.join('');
+    if (currentSelected && compMap.has(currentSelected)) {
+        selectEl.value = currentSelected;
+    } else {
+        selectEl.value = '';
+    }
+}
+
 function applyFilters() {
     if (currentActiveView === 'futbolenlatv') {
-        const isFavoritesMode = (currentFilter === 'favoritos');
-
         const checkedSources = new Set();
         document.querySelectorAll('.source-chk:checked').forEach(chk => {
             checkedSources.add(cleanStr(chk.value));
@@ -749,15 +805,15 @@ function applyFilters() {
         const checkedSports = new Set();
         document.querySelectorAll('.comp-chk:checked').forEach(chk => { checkedSports.add(cleanStr(chk.value)); });
 
+        const rawSearchQuery = document.getElementById('agendaSearch')?.value || '';
+
         const table = document.getElementById('futbolenlatvTable');
         if (!table) return;
-        const trs = table.getElementsByClassName('stg-event-card');
-        let visibleCount = 0;
+        const trs = Array.from(table.getElementsByClassName('stg-event-card')).filter(tr => tr.id !== 'dynamicEmptyState');
 
-        for (let i = 0; i < trs.length; i++) {
-            const tr = trs[i];
-            if (tr.id === 'dynamicEmptyState') continue;
-
+        // Tarjetas que coinciden con la pestaña activa, fuentes, deportes y texto de búsqueda
+        const baseMatchingCards = [];
+        for (const tr of trs) {
             const rowSlot = cleanStr(tr.getAttribute('data-slot'));
             const isFiltered = tr.getAttribute('data-filtered') === 'true';
             const source = cleanStr(tr.getAttribute('data-source'));
@@ -767,7 +823,6 @@ function applyFilters() {
             let matchesFilter = false;
             const matchesSource = checkedSources.has(source);
             const matchesSport = checkedSports.has('todos') || checkedSports.has(sport);
-            const rawSearchQuery = document.getElementById('agendaSearch')?.value || '';
             const matchesSearch = matchesTimeOrTextSearch(tr, rawSearchQuery);
 
             if (currentFilter === 'favoritos') {
@@ -780,10 +835,27 @@ function applyFilters() {
             }
 
             if (matchesFilter && matchesSport && matchesSource && matchesSearch) {
+                baseMatchingCards.push(tr);
+            }
+        }
+
+        // Poblamos el desplegable con todas las competiciones del listado actual en orden alfabético
+        syncCompetitionDropdown(baseMatchingCards);
+        const activeCompFilter = cleanStr(document.getElementById('agendaCompetitionFilter')?.value || '');
+
+        let visibleCount = 0;
+        const baseSet = new Set(baseMatchingCards);
+        for (const tr of trs) {
+            if (!baseSet.has(tr)) {
+                tr.style.display = 'none';
+                continue;
+            }
+            const cardCompKey = cleanStr(extractCardCompetitionName(tr));
+            if (activeCompFilter && cardCompKey !== activeCompFilter) {
+                tr.style.display = 'none';
+            } else {
                 tr.style.display = '';
                 visibleCount++;
-            } else {
-                tr.style.display = 'none';
             }
         }
 
