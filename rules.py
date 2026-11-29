@@ -130,14 +130,36 @@ def parse_motor_event(blob: str, raw_tournament: str, text_lines: list[str]) -> 
     if not comp_name:
         return ("", "", False)
 
-    valid_lines = [l for l in text_lines if normalize_search_text(l) not in {normalize_search_text(comp_name), "motor", "automovilismo", "motociclismo"}]
+    ignored_motor_lines = {
+        normalize_search_text(comp_name),
+        "motor",
+        "deportes de motor",
+        "automovilismo",
+        "motociclismo",
+    }
+    valid_lines = [l for l in text_lines if normalize_search_text(l) not in ignored_motor_lines]
     clean_desc = " - ".join(valid_lines).strip()
+    clean_desc = re.sub(
+        r"\s*-\s*(?:deportes\s+de\s+motor|motor|automovilismo|motociclismo)\s*$",
+        "",
+        clean_desc,
+        flags=re.IGNORECASE,
+    ).strip()
     clean_desc = EVENT_CLEANUP_TRAIL_RE.sub("", clean_desc).strip()
 
     if not clean_desc or clean_desc == "-":
         clean_desc = "Carrera"
 
-    event_title = f"{comp_name} - {clean_desc}"
+    comp_prefix_re = re.compile(
+        r"^(?:f[oó]rmula\s*1|f1|motogp|moto\s*gp|f[oó]rmula\s*e|indycar|indy\s*car)\s*-\s*",
+        re.IGNORECASE,
+    )
+    if normalize_search_text(clean_desc) == normalize_search_text(comp_name):
+        event_title = f"{comp_name} - Carrera"
+    elif comp_prefix_re.match(clean_desc):
+        event_title = clean_desc
+    else:
+        event_title = f"{comp_name} - {clean_desc}"
     clean_norm = normalize_search_text(event_title)
 
     if re.search(
@@ -449,7 +471,7 @@ def is_event_allowed_by_futbolenlatv_rules(
     sport_up = str(sport_label or "").strip().upper()
     if _is_non_football_premier_event(f" {blob} "):
         return (False, False, "", "", "", "", "")
-    if "challenger" in f" {blob} " and sport_up in {"FÚTBOL", "FUTBOL", "FOOTBALL", ""}:
+    if re.search(r"\bchallenger\b", blob):
         return (False, False, "", "", "", "", "")
     if FIBA_RE.search(f" {blob} "):
         return (False, False, "", "", "", "", "")
@@ -468,7 +490,8 @@ def is_event_allowed_by_futbolenlatv_rules(
     )
 
     if is_motor_candidate:
-        comp_name, motor_title, is_fav = parse_motor_event(blob, raw_comp, lines or [raw_ev])
+        motor_lines = [raw_ev] if raw_ev else (lines or [])
+        comp_name, motor_title, is_fav = parse_motor_event(blob, raw_comp, motor_lines)
         if not comp_name:
             return (False, False, "", "", "", "", "")
         return (

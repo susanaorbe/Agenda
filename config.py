@@ -181,6 +181,7 @@ EXCLUDED_COMPETITIONS_RE = rx(
     r" international cup ", r" eurocup ",
     r" hong kong open ", r" international league t20 ", r" emerging teams asia cup ",
     r" fia formula 2 ", r" formula 2 ", r" f2 ",
+    r" challenger(?:\s|$) ",
     r" liga portugal\s*2(?:\s|$) ", r" liga portugal ii(?:\s|$) ",
     r" segunda liga(?:\s+portugal|\s+portuguesa)?(?:\s|$) ",
     r" portugal\s*2(?:\s|$) ",
