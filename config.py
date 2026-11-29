@@ -25,6 +25,7 @@ REQUEST_TIMEOUT = 15
 TAPLINK_URL = "https://taplink.cc/fctvlink"
 
 SPORT_TV_GUIDE_LOGIN_URL = "https://sport-tv-guide.live/es/user/login"
+SPORT_TV_GUIDE_HOME_URL = "https://sport-tv-guide.live/es"
 SPORT_TV_GUIDE_SPORT_URLS = {
     "futbol": ("FÚTBOL", "⚽", "https://sport-tv-guide.live/es/live/futbol"),
     "baloncesto": ("BALONCESTO", "🏀", "https://sport-tv-guide.live/es/live/baloncesto"),

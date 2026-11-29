@@ -64,6 +64,32 @@ def _strip_parentheses_padded(text: str) -> str:
     return f" {collapsed} "
 
 
+def clean_fctv_card_lines(lines: list[str] | None) -> list[str]:
+    """Limpia líneas de tarjetas de FCTV33 (cuotas, horas, marcadores, cabeceras de país) antes de evaluar reglas."""
+    cleaned: list[str] = []
+    for raw in (lines or []):
+        txt = re.sub(r"\s+", " ", str(raw or "")).strip().rstrip(":").strip()
+        if not txt:
+            continue
+        norm = normalize_search_text(txt)
+        if not norm:
+            continue
+        if norm in {"1 x 2", "1x2", "vs", "v", "en vivo", "en directo", "directo", "live"}:
+            continue
+        if re.fullmatch(r"\d{1,2}:\d{2}", txt):
+            continue
+        if re.fullmatch(r"\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?", txt):
+            continue
+        if re.fullmatch(r"\d+(?:[.,]\d+)?", txt):
+            continue
+        if re.fullmatch(r"\d+\s*[-–:]\s*\d+", txt):
+            continue
+        if txt.endswith(":") and len(norm.split()) <= 3:
+            continue
+        cleaned.append(txt)
+    return cleaned
+
+
 def normalize_competition_label(comp_text: str) -> str:
     """Normaliza nombres largos o variantes de competición a su etiqueta canónica."""
     raw = re.sub(r"\s+", " ", str(comp_text or "")).strip()
@@ -113,9 +139,6 @@ def parse_motor_event(blob: str, raw_tournament: str, text_lines: list[str]) -> 
         blob_lower,
     ):
         return ("", "", False)
-    # Categoría genérica/indefinida de FCTV33 (/motorsport/def-match-... o etiqueta "- DEF")
-    if re.search(r"\bdef\b", blob_lower):
-        return ("", "", False)
 
     comp_name = ""
     if re.search(r"\bformula\s*1\b|\bf1\b", blob_lower):
@@ -136,8 +159,14 @@ def parse_motor_event(blob: str, raw_tournament: str, text_lines: list[str]) -> 
         "deportes de motor",
         "automovilismo",
         "motociclismo",
+        "def",
     }
-    valid_lines = [l for l in text_lines if normalize_search_text(l) not in ignored_motor_lines]
+    cleaned_lines = clean_fctv_card_lines(text_lines)
+    valid_lines = [
+        l for l in cleaned_lines
+        if normalize_search_text(l) not in ignored_motor_lines
+        and not re.fullmatch(r"def(?:\s+match(?:\s+\d+)?)?", normalize_search_text(l))
+    ]
     clean_desc = " - ".join(valid_lines).strip()
     clean_desc = re.sub(
         r"\s*-\s*(?:deportes\s+de\s+motor|motor|automovilismo|motociclismo)\s*$",
@@ -174,6 +203,7 @@ def parse_motor_event(blob: str, raw_tournament: str, text_lines: list[str]) -> 
             r"\brace\b",
             r"\bclasificacion(?:es)?\b",
             r"\bqualifying\b",
+            r"\bqualification\b",
             r"\bquali\b",
             r"\bsprint\b",
         )
@@ -423,8 +453,6 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
         return ("Fútbol", "⚽", "Eredivisie", False, True, "", "eredivisie")
 
     if LIGA_PORTUGAL_RE.search(padded_blob):
-        if re.search(r"(?:^|\s)(?:b|ii|2)(?:\s|$)", padded_blob):
-            return ("", "", "", False, False, "", "")
         return ("Fútbol", "⚽", "Liga Portugal", False, True, "", "ligaportugal")
 
     if WORLD_CUP_RE.search(padded_blob):
@@ -453,11 +481,8 @@ def is_event_allowed_by_futbolenlatv_rules(
     que FUTBOLENLATV para 'FÚTBOL', 'BALONCESTO', 'TENIS' y 'MOTOR'.
     Retorna: (allowed, is_fav, final_sport_label, final_icon, final_comp_label, final_event_title, comp_key)
     """
-    lines = [
-        re.sub(r"\s+", " ", str(x or "")).strip()
-        for x in (raw_lines or [])
-        if re.sub(r"\s+", " ", str(x or "")).strip()
-    ]
+    cleaned_input_lines = clean_fctv_card_lines(raw_lines)
+    lines = list(cleaned_input_lines)
     raw_comp = str(competition_label or "").strip()
     raw_ev = str(event_title or "").strip()
 
@@ -469,9 +494,12 @@ def is_event_allowed_by_futbolenlatv_rules(
     blob = normalize_search_text(f"{raw_comp} {raw_ev} {' '.join(lines)}")
 
     sport_up = str(sport_label or "").strip().upper()
+    if sport_up and sport_up not in {"FÚTBOL", "FUTBOL", "FOOTBALL", "BALONCESTO", "BASKETBALL", "TENIS", "TENNIS", "MOTOR", "DEPORTES DE MOTOR"}:
+        return (False, False, "", "", "", "", "")
+
     if _is_non_football_premier_event(f" {blob} "):
         return (False, False, "", "", "", "", "")
-    if re.search(r"\bchallenger\b", blob):
+    if re.search(r"\bchallenger\b", blob) and sport_up in {"FÚTBOL", "FUTBOL", "FOOTBALL", ""}:
         return (False, False, "", "", "", "", "")
     if FIBA_RE.search(f" {blob} "):
         return (False, False, "", "", "", "", "")
@@ -490,7 +518,7 @@ def is_event_allowed_by_futbolenlatv_rules(
     )
 
     if is_motor_candidate:
-        motor_lines = [raw_ev] if raw_ev else (lines or [])
+        motor_lines = cleaned_input_lines or ([raw_ev] if raw_ev else [])
         comp_name, motor_title, is_fav = parse_motor_event(blob, raw_comp, motor_lines)
         if not comp_name:
             return (False, False, "", "", "", "", "")

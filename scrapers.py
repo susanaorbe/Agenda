@@ -13,6 +13,7 @@ from config import (
     EVENT_TEXT_RE,
     REQUEST_HEADERS,
     REQUEST_TIMEOUT,
+    SPORT_TV_GUIDE_HOME_URL,
     SPORT_TV_GUIDE_LOGIN_URL,
     SPORT_TV_GUIDE_SPORT_URLS,
     TAPLINK_URL,
@@ -24,6 +25,7 @@ from config import (
     normalize_search_text,
 )
 from rules import (
+    clean_fctv_card_lines,
     event_similarity_key,
     get_sport_and_competition,
     is_event_allowed_by_futbolenlatv_rules,
@@ -250,7 +252,15 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                 print("Aviso: No se completó el inicio de sesión en sport-tv-guide.live.")
                 return []
 
-            for sport_key, (sport_label, sport_icon, sport_url) in SPORT_TV_GUIDE_SPORT_URLS.items():
+            pages_to_scrape = [
+                ("mis_deportes", ("MIS DEPORTES", "⭐", SPORT_TV_GUIDE_HOME_URL)),
+                *[
+                    (sport_key, (sport_label, sport_icon, sport_url))
+                    for sport_key, (sport_label, sport_icon, sport_url) in SPORT_TV_GUIDE_SPORT_URLS.items()
+                ],
+            ]
+
+            for sport_key, (sport_label, sport_icon, sport_url) in pages_to_scrape:
                 try:
                     page.goto(sport_url, timeout=25000, wait_until="domcontentloaded")
                     page.wait_for_timeout(1000)
@@ -274,7 +284,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
 
                     raw_items = page.evaluate(r"""() => {
                         const out = [];
-                        const dayPattern = /(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|lun|mar|mié|mie|jue|vie|sáb|sab|dom)/i;
+                        const dayPattern = / (\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|lun|mar|mié|mie|jue|vie|sáb|sab|dom)/i;
 
                         const stgMatches = document.querySelectorAll('div.stg-match');
                         if (stgMatches.length > 0) {
@@ -441,7 +451,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         if contains_previo_or_previa(evento_raw, competicion_raw):
                             continue
 
-                        effective_sport_label = deporte_dom or sport_label
+                        effective_sport_label = deporte_dom or ("" if sport_key == "mis_deportes" else sport_label)
                         raw_lines_item = [x for x in [evento_raw, competicion_raw, deporte_dom] if x]
 
                         allowed, is_fav, final_sport, final_icon, final_comp, final_event, comp_key = is_event_allowed_by_futbolenlatv_rules(
@@ -660,7 +670,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                     candidate_cards = page.evaluate(r"""() => {
                         const out = [];
                         const seen = new Set();
-                        const timePattern = /\d{1,2}:\d{2}/;
+                        const timePattern = / \d{1,2}:\d{2} /;
                         for (const a of document.querySelectorAll('a[href]')) {
                             const href = a.getAttribute('href') || '';
                             if (!href) continue;
@@ -880,16 +890,32 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                         if contains_previo_or_previa(comp_str, event_str):
                             continue
 
-                        raw_lines = [
-                            re.sub(r"\s+", " ", ln).strip()
-                            for ln in str(item.get("cardText", "")).splitlines()
-                            if re.sub(r"\s+", " ", ln).strip()
-                        ]
+                        raw_lines = clean_fctv_card_lines(str(item.get("cardText", "")).splitlines())
+                        title_candidate = event_str
+                        if detected_sport_label == "MOTOR" and raw_lines:
+                            non_comp_lines = [
+                                ln for ln in raw_lines
+                                if normalize_search_text(ln) not in {
+                                    normalize_search_text(comp_str),
+                                    "motor",
+                                    "deportes de motor",
+                                    "automovilismo",
+                                    "motociclismo",
+                                    "formula 1",
+                                    "fórmula 1",
+                                    "f1",
+                                    "motogp",
+                                    "moto gp",
+                                }
+                            ]
+                            if non_comp_lines:
+                                title_candidate = " - ".join(non_comp_lines).upper()
+
                         allowed, is_fav, final_sport_label, final_icon, final_comp, final_event, comp_key = is_event_allowed_by_futbolenlatv_rules(
                             sport_label=detected_sport_label,
                             competition_label=comp_str,
-                            event_title=event_str,
-                            raw_lines=raw_lines or [event_str],
+                            event_title=title_candidate,
+                            raw_lines=raw_lines or [title_candidate],
                         )
                         if not allowed:
                             continue
@@ -924,7 +950,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             "evento": final_event,
                             "tv_list": [],
                             "fctv_url": normalized_url,
-                            "is_filtered": False,
+                            "is_filtered": bool(is_fav),
                             "is_configured": True,
                             "comp_key": comp_key,
                             "source": "fctv33"
@@ -954,7 +980,6 @@ def fetch_and_parse_agenda() -> list[dict]:
             for ev in events_list:
                 ev_copy = dict(ev)
                 ev_copy["source"] = "fctv33"
-                ev_copy["is_filtered"] = False
                 event_key = ("fctv33", ev_copy["date_obj"], ev_copy["hora"], normalize_search_text(ev_copy["competicion"]), normalize_search_text(ev_copy["evento"]))
                 if event_key not in seen_events:
                     seen_events.add(event_key)
