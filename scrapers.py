@@ -125,7 +125,7 @@ def dismiss_consent_banner(page) -> None:
     """Intenta cerrar o aceptar el banner de consentimiento (fc-consent-root) si bloquea la vista."""
     try:
         consent_root = page.locator(".fc-consent-root").first
-        if consent_root.count() == 0 or not consent_root.is_visible():
+        if consent_root.count() == 0 or not consent_root.is_visible(timeout=800):
             return
 
         candidate_buttons = consent_root.locator(
@@ -137,9 +137,9 @@ def dismiss_consent_banner(page) -> None:
         for i in range(candidate_buttons.count()):
             btn = candidate_buttons.nth(i)
             try:
-                if btn.is_visible() and btn.is_enabled():
-                    btn.click(timeout=3000)
-                    page.wait_for_timeout(800)
+                if btn.is_visible(timeout=500) and btn.is_enabled():
+                    btn.click(timeout=1500)
+                    page.wait_for_timeout(500)
                     return
             except Exception:
                 continue
@@ -149,7 +149,7 @@ def dismiss_consent_banner(page) -> None:
                 el.style.display = 'none';
             }
         }""")
-        page.wait_for_timeout(300)
+        page.wait_for_timeout(200)
     except Exception:
         pass
 
@@ -205,15 +205,19 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
         page = context.new_page()
 
         try:
-            page.goto(SPORT_TV_GUIDE_LOGIN_URL, timeout=35000, wait_until="domcontentloaded")
-            page.wait_for_timeout(1500)
+            page.goto(SPORT_TV_GUIDE_LOGIN_URL, timeout=30000, wait_until="domcontentloaded")
+            page.wait_for_timeout(1000)
             dismiss_consent_banner(page)
 
-            user_input = page.locator(
-                "form input[type='email'], form input[type='text'], "
-                "form input[name*='user' i], form input[name*='login' i], form input[name*='email' i]"
+            login_form = page.locator("form:has(input[type='password'])").first
+            if login_form.count() == 0:
+                login_form = page.locator("form").first
+
+            user_input = login_form.locator(
+                "input[type='email'], input[type='text'], "
+                "input[name*='user' i], input[name*='login' i], input[name*='email' i]"
             ).first
-            pass_input = page.locator("form input[type='password']").first
+            pass_input = login_form.locator("input[type='password']").first
 
             if user_input.count() == 0 or pass_input.count() == 0:
                 print("Aviso: No se localizaron los campos de usuario o contraseña en el formulario.")
@@ -223,16 +227,22 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
             pass_input.fill(password)
             dismiss_consent_banner(page)
 
-            submit_btn = page.locator(
-                "form button[type='submit'], form input[type='submit'], form button:not([type='button'])"
+            submit_btn = login_form.locator(
+                "button[type='submit']:visible, input[type='submit']:visible, button:not([type='button']):visible"
             ).first
             if submit_btn.count() > 0:
-                submit_btn.click(timeout=15000)
+                try:
+                    submit_btn.click(timeout=4000)
+                except Exception:
+                    pass_input.press("Enter")
             else:
                 pass_input.press("Enter")
 
-            page.wait_for_load_state("domcontentloaded", timeout=20000)
-            page.wait_for_timeout(2500)
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=12000)
+            except Exception:
+                pass
+            page.wait_for_timeout(1500)
             dismiss_consent_banner(page)
 
             still_on_login = "/user/login" in page.url and page.locator("form input[type='password']").count() > 0
@@ -242,33 +252,34 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
 
             for sport_key, (sport_label, sport_icon, sport_url) in SPORT_TV_GUIDE_SPORT_URLS.items():
                 try:
-                    page.goto(sport_url, timeout=30000, wait_until="domcontentloaded")
-                    page.wait_for_timeout(1500)
+                    page.goto(sport_url, timeout=25000, wait_until="domcontentloaded")
+                    page.wait_for_timeout(1000)
                     dismiss_consent_banner(page)
 
                     try:
-                        page.wait_for_selector("div.stg-match, div.row", timeout=6000)
+                        page.wait_for_selector("div.stg-match, div.row", timeout=4500)
                     except Exception:
                         pass
 
                     prev_count = 0
-                    for _ in range(6):
+                    for _ in range(5):
                         curr_count = page.locator("div.stg-match").count()
                         if curr_count == prev_count and curr_count > 0:
                             break
                         prev_count = curr_count
                         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-                        page.wait_for_timeout(450)
+                        page.wait_for_timeout(350)
                     page.evaluate("window.scrollTo(0, 0)")
-                    page.wait_for_timeout(200)
+                    page.wait_for_timeout(150)
 
                     raw_items = page.evaluate(r"""() => {
                         const out = [];
-                        const dayPattern = /\b(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|lun|mar|mié|mie|jue|vie|sáb|sab|dom)/i;
+                        const dayPattern = /(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|lun|mar|mié|mie|jue|vie|sáb|sab|dom)/i;
 
                         const stgMatches = document.querySelectorAll('div.stg-match');
                         if (stgMatches.length > 0) {
                             for (const el of stgMatches) {
+                                if (el.classList.contains('stg-adblock-over-limit')) continue;
                                 const reminderBtn = el.querySelector('.stg-match-reminder[data-start-at], [data-start-at]');
                                 const startAtUtc = reminderBtn ? (reminderBtn.getAttribute('data-start-at') || '').trim() : '';
 
@@ -649,7 +660,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                     candidate_cards = page.evaluate(r"""() => {
                         const out = [];
                         const seen = new Set();
-                        const timePattern = /\b\d{1,2}:\d{2}\b/;
+                        const timePattern = /\d{1,2}:\d{2}/;
                         for (const a of document.querySelectorAll('a[href]')) {
                             const href = a.getAttribute('href') || '';
                             if (!href) continue;
