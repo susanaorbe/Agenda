@@ -181,6 +181,9 @@ EXCLUDED_COMPETITIONS_RE = rx(
     r" international cup ", r" eurocup ",
     r" hong kong open ", r" international league t20 ", r" emerging teams asia cup ",
     r" fia formula 2 ", r" formula 2 ", r" f2 ",
+    r" liga portugal\s*2(?:\s|$) ", r" liga portugal ii(?:\s|$) ",
+    r" segunda liga(?:\s+portugal|\s+portuguesa)?(?:\s|$) ",
+    r" portugal\s*2(?:\s|$) ",
     r" gcc champions league ", r" gcc champions ", r" gulf club champions ",
     r" fiba copa mundial ", r" fiba world cup "
 )
@@ -290,9 +293,12 @@ LIGUE1_RE = rx(
 EREDIVISIE_RE = rx(r" eredivisie ")
 LIGA_PORTUGAL_RE = rx(
     r" liga portugal betclic ", r" portugal betclic ", r" betclic ",
-    r" liga portugal ", r" primeira liga ", r" primeria liga ",
-    r" portuguese primeria liga ", r" portuguese primeira liga ",
-    r" liga portugues[ae](?!\s+(?:sub\s*[-]?\d+|u\d+|2|ii|femenina|women)) "
+    r" liga portugal(?!\s*(?:2|ii|b)(?:\s|$)) ",
+    r" primeira liga(?!\s*(?:2|ii|b)(?:\s|$)) ",
+    r" primeria liga(?!\s*(?:2|ii|b)(?:\s|$)) ",
+    r" portuguese primeria liga(?!\s*(?:2|ii|b)(?:\s|$)) ",
+    r" portuguese primeira liga(?!\s*(?:2|ii|b)(?:\s|$)) ",
+    r" liga portugues[ae](?!\s+(?:sub\s*[-]?\d+|u\d+|2|ii|b|femenina|women)) "
 )
 WORLD_CUP_RE = rx(
     r"(?<!fiba )copa mundial(?!\s+sub\s*[-]?\d+|\s+u\d+|\s+femenina|\s+women)",

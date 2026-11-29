@@ -216,6 +216,8 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
 
     if _is_non_football_premier_event(padded_blob):
         return ("", "", "", False, False, "", "")
+    if re.search(r"\s-\s*b(?:\s|$)|\b(?:equipo\s+b|b\s+team|filial)\b", padded_blob) and not CASTILLA_RE.search(padded_blob):
+        return ("", "", "", False, False, "", "")
 
     if FIBA_RE.search(padded_blob):
         return ("", "", "", False, False, "", "")
@@ -399,6 +401,8 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
         return ("Fútbol", "⚽", "Eredivisie", False, True, "", "eredivisie")
 
     if LIGA_PORTUGAL_RE.search(padded_blob):
+        if re.search(r"(?:^|\s)(?:b|ii|2)(?:\s|$)", padded_blob):
+            return ("", "", "", False, False, "", "")
         return ("Fútbol", "⚽", "Liga Portugal", False, True, "", "ligaportugal")
 
     if WORLD_CUP_RE.search(padded_blob):
