@@ -183,19 +183,19 @@ def _parse_sport_tv_time(raw_time: str) -> str:
 def _infer_sport_icon_from_label(sport_label: str, fallback_icon: str = "🏅") -> tuple[str, str]:
     norm = normalize_search_text(sport_label)
     if any(k in norm for k in ("futbol", "football", "soccer")):
-        return "Fútbol", "⚽"
+        return "FÚTBOL", "⚽"
     if any(k in norm for k in ("baloncesto", "basketball")):
-        return "Baloncesto", "🏀"
+        return "BALONCESTO", "🏀"
     if any(k in norm for k in ("tenis", "tennis")):
-        return "Tenis", "🎾"
+        return "TENIS", "🎾"
     if any(k in norm for k in ("motor", "formula", "motogp", "moto2", "moto3", "indycar", "rally", "nascar")):
-        return "Motor", "🏎️"
+        return "MOTOR", "🏆"
     if any(k in norm for k in ("balonmano", "handball")):
-        return "Balonmano", "🤾"
+        return "BALONMANO", "🤾"
     if any(k in norm for k in ("ciclismo", "cycling")):
-        return "Ciclismo", "🚴"
+        return "CICLISMO", "🚴"
     clean_lbl = re.sub(r"\s+", " ", str(sport_label or "")).strip()
-    return (clean_lbl.title() if clean_lbl else "Deporte"), fallback_icon
+    return (clean_lbl.upper() if clean_lbl else "DEPORTE"), fallback_icon
 
 
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:

@@ -51,7 +51,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
         except ValueError:
             ev_d = today_date
 
-        final_sport = str(stg.get("deporte") or "Deporte").strip()
+        final_sport = str(stg.get("deporte") or "DEPORTE").strip().upper()
         final_icon = str(stg.get("icono") or "🏅").strip()
         final_comp = normalize_competition_label(str(stg.get("competicion") or ""))
         final_event = str(stg.get("evento") or "").strip().upper()
