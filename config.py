@@ -207,8 +207,8 @@ LALIGA_RE = rx(
 BASKET_ALLOWED_COMPETITIONS_RE = rx(
     r" liga endesa ", r" acb ", r" euroliga ", r" euroleague ", r" euro league ",
     r" copa acb ", r" supercopa endesa ", r" supercopa de espana ",
-    r"(?<!g )(?<!nba )nba(?!\s*(?:g\s*league|gleague|summer\s*league|2k|draft))",
-    r"national basketball association(?!\s+(?:g\s*league|gleague|summer\s*league|development\s*league))"
+    r"(?<![a-z0-9])(?<!g )(?<!nba )nba(?![a-z0-9])(?!\s*(?:g\s*league|gleague|summer\s*league|2k|draft))",
+    r"\bnational\s+basketball\s+association\b(?!\s+(?:g\s*league|gleague|summer\s*league|development\s*league))"
 )
 
 WOMEN_FOOTBALL_COMPETITIONS = (
@@ -241,8 +241,8 @@ TENNIS_EVENT_RE = rx(
 DAVIS_CUP_RE = rx(r" davis cup ", r" copa davis ", r" billie jean king cup ")
 GOLF_RE = rx(r" golf ")
 NBA_RE = rx(
-    r"(?<!g )(?<!nba )nba(?!\s*(?:g\s*league|gleague|summer\s*league|2k|draft))",
-    r"national basketball association(?!\s+(?:g\s*league|gleague|summer\s*league|development\s*league))"
+    r"(?<![a-z0-9])(?<!g )(?<!nba )nba(?![a-z0-9])(?!\s*(?:g\s*league|gleague|summer\s*league|2k|draft))",
+    r"\bnational\s+basketball\s+association\b(?!\s+(?:g\s*league|gleague|summer\s*league|development\s*league))"
 )
 EUROLIGA_RE = rx(r" euroliga ", r" euroleague ")
 BASKET_WOMEN_RE = rx(r"\(f\) ", r"\(w\) ")

@@ -195,7 +195,6 @@ def _is_english_premier_league(padded_blob: str) -> bool:
     )
     if any(m in padded_blob for m in explicit_england_markers):
         return True
-    # Si dice "premier league" o "premier", validar por lista blanca de clubes ingleses
     if re.search(r"(?:^|\s)premier(?:\s+league)?(?:\s|$)", padded_blob):
         if ENGLISH_PREMIER_CLUBS_RE.search(padded_blob):
             return True
@@ -595,46 +594,4 @@ def parse_row_elements(item) -> tuple[str, str, list[str], str, list[str]]:
         is_primera_federacion_group = bool(
             re.search(r"primera\s+federaci[oó]n", part_lower)
             and re.search(r"\bgrupo\s*\d+\b", part_lower)
-            and not re.search(r"\bvs\.?\b|\bv\.\b", part_lower)
-        )
-        if is_primera_federacion_group or (is_competition_line and not has_match_separator):
-            tournament_candidates.append(part)
-        else:
-            matchup_candidates.append(part)
-
-    if tournament_candidates:
-        valid_tournaments = [
-            t for t in tournament_candidates
-            if normalize_search_text(t) not in {
-                "fase de grupos", "jornada", "cuartos de final", "semifinales", "final", "ida", "vuelta"
-            }
-        ]
-        tournament = valid_tournaments[0] if valid_tournaments else tournament_candidates[0]
-        event_lines = [part for part in matchup_candidates if part != tournament]
-    else:
-        tournament = text_lines[0]
-        event_lines = text_lines[1:]
-
-    matchup = " - ".join(event_lines) if event_lines else tournament
-    matchup = EVENT_CLEANUP_TRAIL_RE.sub("", matchup).strip()
-
-    if contains_previo_or_previa(tournament, matchup, *text_lines):
-        return "", "", [], "", []
-
-    return time_clean, matchup, channels, tournament, text_lines
-
-
-def event_similarity_key(x):
-    comp_norm = normalize_search_text(x.get("competicion", ""))
-    ev_norm = normalize_search_text(x.get("evento", ""))
-
-    for k, v in EVENT_SIMILARITY_SYNONYMS.items():
-        comp_norm = comp_norm.replace(k, v)
-        ev_norm = ev_norm.replace(k, v)
-
-    for w in [" vs ", " - ", "fc", "bc", "basket", "club", "mts", "red", "star"]:
-        ev_norm = ev_norm.replace(w, " ")
-
-    ev_core = " ".join(sorted(set([w for w in ev_norm.split() if len(w) > 2])))
-    ev_date = x.get("date_obj") or date.min
-    return (ev_date, x.get("hora", ""), comp_norm, ev_core)
+            and not re.search(
