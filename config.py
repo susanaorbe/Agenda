@@ -185,8 +185,7 @@ EXCLUDED_COMPETITIONS_RE = rx(
     r" liga portugal\s*2(?:\s|$) ", r" liga portugal ii(?:\s|$) ",
     r" segunda liga(?:\s+portugal|\s+portuguesa)?(?:\s|$) ",
     r" portugal\s*2(?:\s|$) ",
-    r" gcc champions league ", r" gcc champions ", r" gulf club champions ",
-    r" fiba copa mundial ", r" fiba world cup "
+    r" gcc champions league ", r" gcc champions ", r" gulf club champions "
 )
 
 SPANISH_TENNIS_PLAYERS_RE = rx(

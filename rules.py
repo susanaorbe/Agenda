@@ -271,9 +271,6 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
     if re.search(r"\s-\s*b(?:\s|$)|\b(?:equipo\s+b|b\s+team|filial)\b", padded_blob) and not CASTILLA_RE.search(padded_blob):
         return ("", "", "", False, False, "", "")
 
-    if FIBA_RE.search(padded_blob):
-        return ("", "", "", False, False, "", "")
-
     is_explicit_basketball = any(
         tok in padded_blob
         for tok in (
@@ -281,6 +278,7 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
             " pallacanestro ", " baskets ", " liga femenina de baloncesto "
         )
     )
+    is_spain_basket = is_explicit_basketball and bool(SPAIN_SELECTION_RE.search(padded_blob))
     is_explicit_volleyball = any(
         tok in padded_blob
         for tok in (" volleyball ", " volley ", " voleibol ")
@@ -289,10 +287,13 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
     if is_explicit_volleyball and not is_explicit_basketball:
         return ("", "", "", False, False, "", "")
 
+    if FIBA_RE.search(padded_blob) and not is_spain_basket:
+        return ("", "", "", False, False, "", "")
+
     if EXCLUDED_SPORTS_RE.search(padded_blob) or "ehf tv" in padded_tv or "movistar golf" in padded_blob:
         return ("", "", "", False, False, "", "")
     competition_filter_blob = re.sub(r"\b[1-5]\s*[ªaº]?\s*(?:ronda|round)\b", " ", padded_blob, flags=re.IGNORECASE)
-    if EXCLUDED_COMPETITIONS_RE.search(competition_filter_blob):
+    if EXCLUDED_COMPETITIONS_RE.search(competition_filter_blob) and not is_spain_basket:
         return ("", "", "", False, False, "", "")
 
     blob_normalized = normalize_search_text(padded_blob)
@@ -314,6 +315,11 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
         return ("Tenis", "🎾", comp, is_fav, True, "", "tenis")
 
     if is_explicit_basketball or BASKET_ALLOWED_COMPETITIONS_RE.search(padded_blob):
+        if is_spain_basket:
+            comp_name = raw_tournament if raw_tournament and raw_tournament.lower() not in {"baloncesto", "basketball", ""} else (
+                "FIBA Copa Mundial" if ("copa mundial" in padded_blob or "world cup" in padded_blob) else "Baloncesto FIBA"
+            )
+            return ("Baloncesto", "🏀", comp_name, True, True, "", "baloncesto_spain")
         if (
             " primera feb " in padded_blob
             or " liga femenina endesa " in padded_blob
@@ -501,7 +507,12 @@ def is_event_allowed_by_futbolenlatv_rules(
         return (False, False, "", "", "", "", "")
     if re.search(r"\bchallenger\b", blob) and sport_up in {"FÚTBOL", "FUTBOL", "FOOTBALL", ""}:
         return (False, False, "", "", "", "", "")
-    if FIBA_RE.search(f" {blob} "):
+    is_spain_basket_rule = (
+        sport_up in {"BALONCESTO", "BASKETBALL", ""}
+        and bool(SPAIN_SELECTION_RE.search(f" {blob} "))
+        and any(k in blob for k in ("baloncesto", "basketball", "fiba", "copa mundial", "world cup", "eurobasket"))
+    )
+    if FIBA_RE.search(f" {blob} ") and not is_spain_basket_rule:
         return (False, False, "", "", "", "", "")
     if sport_up in {"BALONCESTO", "BASKETBALL"} and (
         "femenin" in blob or "women" in blob or " (f) " in f" {blob} " or " (w) " in f" {blob} "
