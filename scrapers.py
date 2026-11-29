@@ -13,9 +13,8 @@ from config import (
     EVENT_TEXT_RE,
     REQUEST_HEADERS,
     REQUEST_TIMEOUT,
-    SPORT_TV_GUIDE_HOME_URL,
+    SPORT_TV_GUIDE_FAVORITE_PAGES,
     SPORT_TV_GUIDE_LOGIN_URL,
-    SPORT_TV_GUIDE_SPORT_URLS,
     TAPLINK_URL,
     WIDGET_URL,
     clean_time,
@@ -181,8 +180,26 @@ def _parse_sport_tv_time(raw_time: str) -> str:
     return clean_time(raw_time)
 
 
+def _infer_sport_icon_from_label(sport_label: str, fallback_icon: str = "🏅") -> tuple[str, str]:
+    norm = normalize_search_text(sport_label)
+    if any(k in norm for k in ("futbol", "football", "soccer")):
+        return "Fútbol", "⚽"
+    if any(k in norm for k in ("baloncesto", "basketball")):
+        return "Baloncesto", "🏀"
+    if any(k in norm for k in ("tenis", "tennis")):
+        return "Tenis", "🎾"
+    if any(k in norm for k in ("motor", "formula", "motogp", "moto2", "moto3", "indycar", "rally", "nascar")):
+        return "Motor", "🏎️"
+    if any(k in norm for k in ("balonmano", "handball")):
+        return "Balonmano", "🤾"
+    if any(k in norm for k in ("ciclismo", "cycling")):
+        return "Ciclismo", "🚴"
+    clean_lbl = re.sub(r"\s+", " ", str(sport_label or "")).strip()
+    return (clean_lbl.title() if clean_lbl else "Deporte"), fallback_icon
+
+
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
-    """Inicia sesión en sport-tv-guide.live y extrae los eventos permitidos según las reglas de FUTBOLENLATV."""
+    """Inicia sesión en sport-tv-guide.live y extrae TODOS los eventos de Mis Ligas y Mis Equipos."""
     username = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
     password = os.environ.get("SPORT_TV_GUIDE_PASS") or ""
 
@@ -252,17 +269,9 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                 print("Aviso: No se completó el inicio de sesión en sport-tv-guide.live.")
                 return []
 
-            pages_to_scrape = [
-                ("mis_deportes", ("MIS DEPORTES", "⭐", SPORT_TV_GUIDE_HOME_URL)),
-                *[
-                    (sport_key, (sport_label, sport_icon, sport_url))
-                    for sport_key, (sport_label, sport_icon, sport_url) in SPORT_TV_GUIDE_SPORT_URLS.items()
-                ],
-            ]
-
-            for sport_key, (sport_label, sport_icon, sport_url) in pages_to_scrape:
+            for section_key, (section_label, section_icon, section_url) in SPORT_TV_GUIDE_FAVORITE_PAGES.items():
                 try:
-                    page.goto(sport_url, timeout=25000, wait_until="domcontentloaded")
+                    page.goto(section_url, timeout=25000, wait_until="domcontentloaded")
                     page.wait_for_timeout(1000)
                     dismiss_consent_banner(page)
 
@@ -284,7 +293,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
 
                     raw_items = page.evaluate(r"""() => {
                         const out = [];
-                        const dayPattern = / (\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|lun|mar|mié|mie|jue|vie|sáb|sab|dom)/i;
+                        const dayPattern = /(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|lun|mar|mié|mie|jue|vie|sáb|sab|dom)/i;
 
                         const stgMatches = document.querySelectorAll('div.stg-match');
                         if (stgMatches.length > 0) {
@@ -416,7 +425,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         return out;
                     }""")
 
-                    sport_count = 0
+                    section_count = 0
                     for item in raw_items:
                         evento_raw = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(item.get("evento", ""))).strip()
                         competicion_raw = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(item.get("competicion", ""))).strip()
@@ -446,21 +455,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         if not hora:
                             hora = _parse_sport_tv_time(raw_hora)
 
-                        if not hora or not evento_raw or not canales:
-                            continue
-                        if contains_previo_or_previa(evento_raw, competicion_raw):
-                            continue
-
-                        effective_sport_label = deporte_dom or ("" if sport_key == "mis_deportes" else sport_label)
-                        raw_lines_item = [x for x in [evento_raw, competicion_raw, deporte_dom] if x]
-
-                        allowed, is_fav, final_sport, final_icon, final_comp, final_event, comp_key = is_event_allowed_by_futbolenlatv_rules(
-                            sport_label=effective_sport_label,
-                            competition_label=competicion_raw,
-                            event_title=evento_raw,
-                            raw_lines=raw_lines_item,
-                        )
-                        if not allowed:
+                        if not hora or not evento_raw:
                             continue
 
                         if not iso_dt_match and not item.get("startAtUtc"):
@@ -485,6 +480,10 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     except ValueError:
                                         ev_date = today_date
 
+                        final_sport, final_icon = _infer_sport_icon_from_label(deporte_dom, section_icon)
+                        final_comp = normalize_competition_label(competicion_raw)
+                        final_event = evento_raw.upper()
+
                         dedup_key = (ev_date.isoformat(), hora, normalize_search_text(final_comp), normalize_search_text(final_event))
                         if dedup_key in seen:
                             continue
@@ -505,15 +504,15 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                             "icono": final_icon,
                             "competicion": final_comp,
                             "evento": final_event,
-                            "comp_key": comp_key,
-                            "is_filtered": bool(is_fav),
+                            "comp_key": normalize_search_text(final_comp),
+                            "is_filtered": False,
                             "canales": canales,
                         })
-                        sport_count += 1
+                        section_count += 1
 
-                    print(f"   -> [{sport_label}] Eventos permitidos extraídos de sport-tv-guide.live: {sport_count}")
+                    print(f"   -> [{section_label}] Eventos extraídos de sport-tv-guide.live: {section_count}")
                 except Exception as e:
-                    print(f"   [{sport_label}] Error extrayendo {sport_url}: {e}")
+                    print(f"   [{section_label}] Error extrayendo {section_url}: {e}")
 
         except Exception as e:
             print(f"Error en sport-tv-guide.live: {e}")
@@ -730,7 +729,6 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                     def parse_fctv_datetime(item_dict: dict) -> tuple[date | None, str]:
                         card_text = item_dict.get("cardText", "")
                         data_attrs = item_dict.get("dataAttrs", "")
-                        combined = f"{card_text}\n{data_attrs}"
                         text_norm = normalize_search_text(card_text)
 
                         t_match = time_re.search(card_text)
@@ -739,56 +737,10 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                         extracted_t = f"{int(t_match.group(1)):02d}:{t_match.group(2)}"
 
                         has_explicit_past_marker = _has_whole_word(text_norm, ["ayer", "yesterday"])
-                        has_explicit_date = bool(
-                            re.search(r"\b\d{1,2}[/-]\d{1,2}(?:[/-](?:20)?\d{2})?\b", card_text)
-                            or re.search(
-                                r"\b\d{1,2}\s+(?:de\s+)?(?:ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|sept|oct|nov|dic|dec)[a-z]*\b",
-                                text_norm,
-                            )
-                        )
-
                         if has_explicit_past_marker:
                             return today_date - timedelta(days=1), extracted_t
 
-                        ts_match = re.search(r"\b(1[6-9]\d{8}|2\d{9})(\d{3})?\b", data_attrs)
-                        if ts_match:
-                            try:
-                                ts_sec = int(ts_match.group(1))
-                                dt_spain = datetime.fromtimestamp(ts_sec, tz=spain_tz)
-                                ev_d = dt_spain.date()
-                                if ev_d < today_date and not has_explicit_date:
-                                    ev_d = today_date
-                                return ev_d, f"{dt_spain.hour:02d}:{dt_spain.minute:02d}"
-                            except Exception:
-                                pass
-
-                        iso_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", combined)
-                        if iso_match:
-                            try:
-                                y, m, d = int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3))
-                                ev_d = date(y, m, d)
-                                if ev_d < today_date and not has_explicit_date:
-                                    ev_d = today_date
-                                if iso_match.group(4) and iso_match.group(5):
-                                    return ev_d, f"{int(iso_match.group(4)):02d}:{int(iso_match.group(5)):02d}"
-                                return ev_d, extracted_t
-                            except ValueError:
-                                pass
-
-                        if (
-                            _has_whole_word(text_norm, ["hoy", "today"])
-                            or (
-                                not has_explicit_date
-                                and (
-                                    _has_whole_word(text_norm, ["en vivo", "en directo", "directo", "live"])
-                                    or re.search(r"\ben\s+vivo\b|\ben\s+directo\b", text_norm)
-                                )
-                            )
-                        ):
-                            return today_date, extracted_t
-                        if _has_whole_word(text_norm, ["manana", "tomorrow"]):
-                            return today_date + timedelta(days=1), extracted_t
-
+                        # 1. Priorizar fecha explícita visible en el texto de la tarjeta (ej. "29/11 13:00" o "29/11/2026")
                         dm_match = re.search(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](20\d{2}))?\b", card_text)
                         if dm_match:
                             try:
@@ -800,6 +752,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             except ValueError:
                                 pass
 
+                        # 2. Fecha textual explícita en la tarjeta (ej. "29 nov" / "nov 29")
                         txt_date_match = re.search(
                             r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\b|\b([a-z]{3,10})\s+(\d{1,2})\b",
                             text_norm
@@ -818,8 +771,55 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                                 except ValueError:
                                     pass
 
-                        return today_date, extracted_t
+                        # 3. Marcadores explícitos de hoy / mañana en el texto de la tarjeta
+                        if _has_whole_word(text_norm, ["hoy", "today"]):
+                            return today_date, extracted_t
+                        if _has_whole_word(text_norm, ["manana", "tomorrow"]):
+                            return today_date + timedelta(days=1), extracted_t
 
+                        # 4. Fecha ISO en texto de la tarjeta o atributos temporales específicos
+                        iso_text_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", card_text)
+                        if iso_text_match:
+                            try:
+                                y, m, d = int(iso_text_match.group(1)), int(iso_text_match.group(2)), int(iso_text_match.group(3))
+                                ev_d = date(y, m, d)
+                                if iso_text_match.group(4) and iso_text_match.group(5):
+                                    return ev_d, f"{int(iso_text_match.group(4)):02d}:{int(iso_text_match.group(5)):02d}"
+                                return ev_d, extracted_t
+                            except ValueError:
+                                pass
+
+                        time_attr_pairs = re.findall(
+                            r"(?:datetime|data-(?:time|start|date|timestamp|kickoff|ts)[a-z0-9_-]*)=([^|]+)",
+                            data_attrs,
+                            flags=re.IGNORECASE,
+                        )
+                        time_attrs_blob = " | ".join(time_attr_pairs)
+
+                        iso_attr_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", time_attrs_blob)
+                        if iso_attr_match:
+                            try:
+                                y, m, d = int(iso_attr_match.group(1)), int(iso_attr_match.group(2)), int(iso_attr_match.group(3))
+                                ev_d = date(y, m, d)
+                                if ev_d >= today_date:
+                                    if iso_attr_match.group(4) and iso_attr_match.group(5):
+                                        return ev_d, f"{int(iso_attr_match.group(4)):02d}:{int(iso_attr_match.group(5)):02d}"
+                                    return ev_d, extracted_t
+                            except ValueError:
+                                pass
+
+                        ts_match = re.search(r"\b(1[7-9]\d{8}|2\d{9})(\d{3})?\b", time_attrs_blob)
+                        if ts_match:
+                            try:
+                                ts_sec = int(ts_match.group(1))
+                                dt_spain = datetime.fromtimestamp(ts_sec, tz=spain_tz)
+                                ev_d = dt_spain.date()
+                                if ev_d >= today_date:
+                                    return ev_d, f"{dt_spain.hour:02d}:{dt_spain.minute:02d}"
+                            except Exception:
+                                pass
+
+                        return today_date, extracted_t
                     for item in valid_candidates:
                         href = item.get("href", "")
                         if not href:

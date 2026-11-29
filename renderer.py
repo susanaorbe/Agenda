@@ -46,21 +46,18 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
         unified_events.append(ev_copy)
 
     for stg in (sport_tv_guide_events or []):
-        if contains_previo_or_previa(stg.get("competicion", ""), stg.get("evento", "")):
-            continue
         try:
             ev_d = date.fromisoformat(str(stg.get("date_iso", "")))
         except ValueError:
             ev_d = today_date
 
-        allowed, is_fav, final_sport, final_icon, final_comp, final_event, comp_key = is_event_allowed_by_futbolenlatv_rules(
-            sport_label=stg.get("deporte", ""),
-            competition_label=stg.get("competicion", ""),
-            event_title=stg.get("evento", ""),
-            raw_lines=[stg.get("evento", ""), stg.get("competicion", "")],
-        )
-        if not allowed:
+        final_sport = str(stg.get("deporte") or "Deporte").strip()
+        final_icon = str(stg.get("icono") or "🏅").strip()
+        final_comp = normalize_competition_label(str(stg.get("competicion") or ""))
+        final_event = str(stg.get("evento") or "").strip().upper()
+        if not final_event:
             continue
+        comp_key = str(stg.get("comp_key") or normalize_search_text(final_comp))
 
         unified_events.append({
             "date_obj": ev_d,
@@ -190,10 +187,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             )
 
     futbolenlatv_rows_html = "".join(rows_list)
-    filtered_stg_events = [
-        stg for stg in (sport_tv_guide_events or [])
-        if not contains_previo_or_previa(stg.get("competicion", ""), stg.get("evento", ""))
-    ]
+    filtered_stg_events = list(sport_tv_guide_events or [])
     safe_stg_json = json.dumps(filtered_stg_events, ensure_ascii=False).replace("</", "<\\/")
 
     embedded_channels = []
