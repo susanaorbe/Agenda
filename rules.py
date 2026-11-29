@@ -83,6 +83,14 @@ def normalize_competition_label(comp_text: str) -> str:
         return "EUROLIGA"
     if norm in {"liga endesa acb", "liga endesa", "acb"}:
         return "ACB"
+    if (
+        "liga portugal" in norm
+        or "primeira liga" in norm
+        or "primeria liga" in norm
+        or "portuguese primeria liga" in norm
+        or "portuguese primeira liga" in norm
+    ):
+        return "LIGA PORTUGAL"
     return raw.upper()
 
 
@@ -391,7 +399,7 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
         return ("Fútbol", "⚽", "Eredivisie", False, True, "", "eredivisie")
 
     if LIGA_PORTUGAL_RE.search(padded_blob):
-        return ("Fútbol", "⚽", "Liga Portugal Betclic", False, True, "", "ligaportugal")
+        return ("Fútbol", "⚽", "Liga Portugal", False, True, "", "ligaportugal")
 
     if WORLD_CUP_RE.search(padded_blob):
         is_fav = bool(SPAIN_SELECTION_RE.search(padded_blob) or "espana" in blob_normalized)

@@ -290,6 +290,8 @@ LIGUE1_RE = rx(
 EREDIVISIE_RE = rx(r" eredivisie ")
 LIGA_PORTUGAL_RE = rx(
     r" liga portugal betclic ", r" portugal betclic ", r" betclic ",
+    r" liga portugal ", r" primeira liga ", r" primeria liga ",
+    r" portuguese primeria liga ", r" portuguese primeira liga ",
     r" liga portugues[ae](?!\s+(?:sub\s*[-]?\d+|u\d+|2|ii|femenina|women)) "
 )
 WORLD_CUP_RE = rx(
