@@ -480,9 +480,20 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     except ValueError:
                                         ev_date = today_date
 
-                        final_sport, final_icon = _infer_sport_icon_from_label(deporte_dom, section_icon)
-                        final_comp = normalize_competition_label(competicion_raw)
-                        final_event = evento_raw.upper()
+                        if contains_previo_or_previa(competicion_raw, evento_raw, deporte_dom):
+                            continue
+
+                        inferred_sport, inferred_icon = _infer_sport_icon_from_label(deporte_dom, section_icon)
+                        allowed, _, final_sport, final_icon, final_comp, final_event, comp_key = is_event_allowed_by_futbolenlatv_rules(
+                            sport_label=inferred_sport,
+                            competition_label=competicion_raw,
+                            event_title=evento_raw,
+                            raw_lines=[evento_raw],
+                        )
+                        if not allowed:
+                            continue
+                        if contains_previo_or_previa(final_comp, final_event):
+                            continue
 
                         dedup_key = (ev_date.isoformat(), hora, normalize_search_text(final_comp), normalize_search_text(final_event))
                         if dedup_key in seen:
@@ -501,10 +512,10 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                             "fecha_label": "Hoy" if ev_date == today_date else ev_date.strftime("%d/%m"),
                             "hora": hora,
                             "deporte": final_sport,
-                            "icono": final_icon,
+                            "icono": final_icon or inferred_icon,
                             "competicion": final_comp,
                             "evento": final_event,
-                            "comp_key": normalize_search_text(final_comp),
+                            "comp_key": comp_key or normalize_search_text(final_comp),
                             "is_filtered": False,
                             "canales": canales,
                         })

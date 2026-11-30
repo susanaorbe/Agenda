@@ -46,6 +46,8 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
         unified_events.append(ev_copy)
 
     for stg in (sport_tv_guide_events or []):
+        if contains_previo_or_previa(stg.get("competicion", ""), stg.get("evento", "")):
+            continue
         try:
             ev_d = date.fromisoformat(str(stg.get("date_iso", "")))
         except ValueError:

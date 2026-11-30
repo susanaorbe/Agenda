@@ -117,6 +117,16 @@ def normalize_competition_label(comp_text: str) -> str:
         or "portuguese primeira liga" in norm
     ):
         return "PRIMEIRA LIGA"
+    if re.fullmatch(
+        r"(?:liga\s+f|primera\s+divisi[oó]n\s+f(?:emenina)?|primera\s+division\s+\(f\)|liga\s+femenina)(?:\s+20\d{2}(?:[/-]\d{2,4})?)?",
+        norm,
+    ) or norm in {"primera division f", "liga f"}:
+        return "LIGA F"
+    if re.fullmatch(
+        r"(?:la\s*liga(?:\s+ea\s*sports)?|spanish\s+la\s*liga(?:\s+ea\s*sports)?|primera\s+divisi[oó]n(?:\s+de\s+espa[nñ]a)?)(?:\s+20\d{2}(?:[/-]\d{2,4})?)?",
+        norm,
+    ):
+        return "LALIGA EA SPORTS"
     return raw.upper()
 
 
@@ -363,12 +373,14 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
             return ("Fútbol", "⚽", "Copa de la Reina", True, True, "", "other_football")
         return ("", "", "", False, False, "", "")
 
-    if WOMEN_RE.search(padded_blob) or any(p.search(unparenthesized_blob) for p, _ in WOMEN_FOOTBALL_COMPETITIONS):
+    if WOMEN_RE.search(padded_blob) or any(p.search(unparenthesized_blob) for p, _ in WOMEN_FOOTBALL_COMPETITIONS) or ("primera division f" in unparenthesized_blob):
         comp_match = None
         for pattern, name in WOMEN_FOOTBALL_COMPETITIONS:
             if pattern.search(unparenthesized_blob) or ("femenina" in unparenthesized_blob and name.lower() in unparenthesized_blob):
                 comp_match = name
                 break
+        if not comp_match and ("primera division f" in unparenthesized_blob or "liga f" in unparenthesized_blob):
+            comp_match = "Liga F"
         if comp_match and REAL_MADRID_RE.search(unparenthesized_blob):
             return ("Fútbol", "⚽", comp_match, True, True, "", "other_football")
         return ("", "", "", False, False, "", "")
@@ -540,6 +552,8 @@ def is_event_allowed_by_futbolenlatv_rules(
         return (False, False, "", "", "", "", "")
 
     comp_label = normalize_competition_label(competition or raw_comp)
+    if sport.upper() == "FÚTBOL" and normalize_search_text(raw_comp) in {"primera division f", "primera division femenina", "liga f"}:
+        comp_label = "LIGA F"
     norm_comp = normalize_search_text(comp_label)
     if norm_comp == "brasil serie a" or ("brasil" in norm_comp and "serie a" in norm_comp):
         return (False, False, "", "", "", "", "")
