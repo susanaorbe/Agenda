@@ -1065,9 +1065,8 @@ def fetch_and_parse_agenda() -> list[dict]:
             competition_label = normalize_competition_label(competition)
             normalized_competition = normalize_search_text(competition_label)
             if (
-                    normalized_competition == "brasil serie a"
-                    or ("brasil" in normalized_competition and "serie a" in normalized_competition)
-                )
+                normalized_competition == "brasil serie a"
+                or ("brasil" in normalized_competition and "serie a" in normalized_competition)
             ):
                 continue
 
