@@ -50,6 +50,7 @@ function clearSearchInput(inputId, btnId, callback) {
 
 const AGENDA_CHANNEL_ALIASES = new Map([
   ['dazn f1', 'DAZN F1 FHD'],
+  ['m. laliga', 'LaLiga TV FHD UK'],
   ['m+ laliga', 'LaLiga TV FHD UK'],
   ['m+ deportes', 'Movistar Deportes 1 FHD'],
   ['teledeporte', 'Teledeporte FHD'],
@@ -66,8 +67,10 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['dazn eleven 4', 'DAZN 4 FHD PT'],
   ['dazn eleven 5', 'DAZN 5 FHD PT'],
   ['dazn eleven 6', 'DAZN 6 FHD PT'],
+  ['diema sport 3', 'Diema Sport 3 FHD BG'],
   ['espn deportes', 'ESPN Deportes US'],
   ['max sport 3', 'Max Sport 3 FHD BG'],
+  ['nova sport', 'Nova Sport HD BG'],
   ['sport tv+', 'Sport TV+ PT'],
   ['sport tv 1', 'Sport TV 1 FHD PT'],
   ['sport tv 2', 'Sport TV 2 FHD PT'],
