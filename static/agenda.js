@@ -49,14 +49,16 @@ function clearSearchInput(inputId, btnId, callback) {
 }
 
 const AGENDA_CHANNEL_ALIASES = new Map([
-  ['tennis channel', 'Tennis Channel HD US'],
-  ['m+ laliga', 'LaLiga TV FHD UK'],
-  ['m+ la liga', 'LaLiga TV FHD UK'],
-  ['m. laliga', 'LaLiga TV FHD UK'],
-  ['teledeporte', 'Teledeporte FHD'],
-  ['m+ deportes', 'Movistar Deportes 1 FHD'],
-  ['movistar deportes', 'Movistar Deportes 1 FHD'],
   ['dazn f1', 'DAZN F1 FHD'],
+  ['m+ laliga', 'LaLiga TV FHD UK'],
+  ['m+ deportes', 'Movistar Deportes 1 FHD'],
+  ['teledeporte', 'Teledeporte FHD'],
+  ['altitude', 'Altitude Sports HD US'],
+  ['cytavision sports 5', 'Cytavision Sports 5 HD CY'],
+  ['cytavision sports 6', 'Cytavision Sports 6 HD CY'],
+  ['cytavision sports 7', 'Cytavision Sports 7 HD CY'],
+  ['dazn 1 deutschland', 'DAZN 1 FHD DE'],
+  ['dazn 2 deutschland', 'DAZN 2 FHD DE'],
   ['dazn laliga', 'DAZN La Liga HD'],
   ['dazn eleven 1', 'DAZN 1 FHD PT'],
   ['dazn eleven 2', 'DAZN 2 FHD PT'],
@@ -64,7 +66,8 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['dazn eleven 4', 'DAZN 4 FHD PT'],
   ['dazn eleven 5', 'DAZN 5 FHD PT'],
   ['dazn eleven 6', 'DAZN 6 FHD PT'],
-  ['sport tv +', 'Sport TV+ PT'],
+  ['espn deportes', 'ESPN Deportes US'],
+  ['max sport 3', 'Max Sport 3 FHD BG'],
   ['sport tv+', 'Sport TV+ PT'],
   ['sport tv 1', 'Sport TV 1 FHD PT'],
   ['sport tv 2', 'Sport TV 2 FHD PT'],
@@ -74,10 +77,9 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['sport tv 6', 'Sport TV 6 FHD PT'],
   ['sky sports f1', 'Sky Sports F1 FHD UK'],
   ['sky sports tennis', 'Sky Sports Tennis FHD UK'],
+  ['tennis channel', 'Tennis Channel HD US'],
   ['v sport motor', 'V Sport Motor SE'],
-  ['espn deportes', 'ESPN Deportes US'],
-  ['dazn 1 deutschland', 'DAZN 1 FHD DE'],
-  ['dazn 2 deutschland', 'DAZN 2 FHD DE']
+  ['yes', 'YES Network US']
 ]);
 
 function getFavoriteChannels() {
@@ -476,16 +478,39 @@ function cleanSportTvGuideChannelLabel(rawName) {
         .trim();
 }
 
-function resolveMappedFavoriteName(channelName, countryHint = '') {
-    const cleanKey = cleanStr(cleanSportTvGuideChannelLabel(channelName));
-    const countryUpper = String(countryHint || '').toUpperCase().trim();
+function extractCountryCodeFromLabel(label) {
+    const norm = cleanStr(label);
+    if (!norm) return '';
+    if (/\b(?:estados unidos|ee\.?\s*uu\.?|usa|u\.s\.)\b/.test(norm)) return 'US';
+    if (/\b(?:reino unido|uk|u\.k\.)\b/.test(norm)) return 'UK';
+    if (/\b(?:portugal|pt)\b/.test(norm)) return 'PT';
+    if (/\b(?:espana|españa|es)\b/.test(norm)) return 'ES';
+    if (/\b(?:alemania|deutschland|de)\b/.test(norm)) return 'DE';
+    if (/\b(?:francia|fr)\b/.test(norm)) return 'FR';
+    if (/\b(?:italia|it)\b/.test(norm)) return 'IT';
+    if (/\b(?:bulgaria|bg)\b/.test(norm)) return 'BG';
+    if (/\b(?:chipre|cy)\b/.test(norm)) return 'CY';
+    if (/\b(?:dinamarca|dk)\b/.test(norm)) return 'DK';
+    if (/\b(?:suecia|se)\b/.test(norm)) return 'SE';
+    return '';
+}
 
-    if (cleanKey === 'sky sport tennis' || cleanKey === 'sky sports tennis') {
+function resolveMappedFavoriteName(channelName, countryHint = '') {
+    const rawClean = cleanStr(cleanSportTvGuideChannelLabel(channelName));
+    const baseKey = rawClean.replace(/\s*[·–—-]\s*[^·–—-]+$/u, '').trim();
+    const countryUpper = String(
+        countryHint || extractCountryCodeFromLabel(channelName) || ''
+    ).toUpperCase().trim();
+
+    if (baseKey === 'sky sport tennis' || baseKey === 'sky sports tennis') {
         return countryUpper === 'DE' ? 'Sky Sport Tennis FHD DE' : 'Sky Sports Tennis FHD UK';
     }
 
-    if (AGENDA_CHANNEL_ALIASES.has(cleanKey)) {
-        return AGENDA_CHANNEL_ALIASES.get(cleanKey);
+    if (AGENDA_CHANNEL_ALIASES.has(rawClean)) {
+        return AGENDA_CHANNEL_ALIASES.get(rawClean);
+    }
+    if (baseKey && AGENDA_CHANNEL_ALIASES.has(baseKey)) {
+        return AGENDA_CHANNEL_ALIASES.get(baseKey);
     }
     return null;
 }
@@ -542,7 +567,9 @@ function safePlayerUrl(ch) {
 function linkAgendaChannelsToCdn() {
     document.querySelectorAll('#futbolenlatvTable .stg-cdn-channel').forEach(btn => {
         const rawName = cleanSportTvGuideChannelLabel(btn.getAttribute('data-ch-name') || '');
-        const countryHint = String(btn.getAttribute('data-ch-country') || '').trim();
+        const countryHint = String(
+            btn.getAttribute('data-ch-country') || extractCountryCodeFromLabel(rawName) || ''
+        ).trim();
         const mappedName = resolveMappedFavoriteName(rawName, countryHint);
         const catalogCh = findCatalogChannel(rawName, countryHint);
         const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
