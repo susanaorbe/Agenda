@@ -1,11 +1,11 @@
-import re
 from datetime import date
+import re
 
 from config import (
-    AUSTRIAN_BUNDESLIGA_RE,
     BASKET_ALLOWED_COMPETITIONS_RE,
     BASKET_CONTEXT_RE,
     BASKET_WOMEN_RE,
+    AUSTRIAN_BUNDESLIGA_RE,
     BUNDESLIGA_2_RE,
     BUNDESLIGA_RE,
     CASTILLA_RE,
@@ -15,8 +15,6 @@ from config import (
     CLEAN_TV_RE,
     COMPETITION_TERMS,
     COPA_DEL_REY_RE,
-    DAVIS_CUP_RE,
-    ENGLISH_PREMIER_CLUBS_RE,
     EREDIVISIE_RE,
     EUROCUP_RE,
     EUROLIGA_RE,
@@ -34,6 +32,7 @@ from config import (
     LIGUE1_RE,
     NATIONS_LEAGUE_RE,
     NBA_RE,
+    ENGLISH_PREMIER_CLUBS_RE,
     PREMIER_RE,
     PRIMERA_RFEF_RE,
     REAL_MADRID_RE,
@@ -47,6 +46,7 @@ from config import (
     WOMEN_RE,
     WORLD_CUP_RE,
     WTA_RE,
+    DAVIS_CUP_RE,
     YOUTH_BASKET_RE,
     clean_channel_display_name,
     clean_time,
@@ -57,33 +57,42 @@ from config import (
 
 
 def _strip_parentheses_padded(text: str) -> str:
-    cleaned = re.sub(r"\([^)]*\)", " ", normalize_search_text(text))
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return f" {cleaned} " if cleaned else " "
+    """Devuelve texto normalizado y acolchado sin paréntesis para detectar etiquetas como (COPA DE LA REINA)."""
+    norm = normalize_search_text(text)
+    without_parens = re.sub(r"[()]+", " ", norm)
+    collapsed = re.sub(r"\s+", " ", without_parens).strip()
+    return f" {collapsed} "
 
 
 def clean_fctv_card_lines(lines: list[str] | None) -> list[str]:
-    if not lines:
-        return []
-    out: list[str] = []
-    for line in lines:
-        s = re.sub(r"\s+", " ", str(line or "")).strip()
-        if not s:
+    """Limpia líneas de tarjetas de FCTV33 (cuotas, horas, marcadores, cabeceras de país) antes de evaluar reglas."""
+    cleaned: list[str] = []
+    for raw in (lines or []):
+        txt = re.sub(r"\s+", " ", str(raw or "")).strip().rstrip(":").strip()
+        if not txt:
             continue
-        norm = normalize_search_text(s)
-        if re.fullmatch(r"\d{1,2}:\d{2}(?:\s*(?:h|hs|cet|cest))?", norm):
+        norm = normalize_search_text(txt)
+        if not norm:
             continue
-        if norm in {
-            "en directo", "directo", "live", "ver", "ver partido",
-            "ver en directo", "acceder", "proximo", "proximamente",
-            "finalizado", "ft", "ht",
-        }:
+        if norm in {"1 x 2", "1x2", "vs", "v", "en vivo", "en directo", "directo", "live"}:
             continue
-        out.append(s)
-    return out
+        if re.fullmatch(r"\d{1,2}:\d{2}", txt):
+            continue
+        if re.fullmatch(r"\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?", txt):
+            continue
+        if re.fullmatch(r"\d+(?:[.,]\d+)?", txt):
+            continue
+        if re.fullmatch(r"\d+\s*[-–:]\s*\d+", txt):
+            continue
+        if txt.endswith(":") and len(norm.split()) <= 3:
+            continue
+        cleaned.append(txt)
+    return cleaned
 
 
-def normalize_competition_label(raw: str) -> str:
+def normalize_competition_label(comp_text: str) -> str:
+    """Normaliza nombres largos o variantes de competición a su etiqueta canónica."""
+    raw = re.sub(r"\s+", " ", str(comp_text or "")).strip()
     if not raw:
         return ""
     norm = normalize_search_text(raw)
@@ -107,15 +116,7 @@ def normalize_competition_label(raw: str) -> str:
         or "portuguese primeria liga" in norm
         or "portuguese primeira liga" in norm
     ):
-        return "Primeira Liga"
-    if norm in {"f1", "formula 1", "formula1"}:
-        return "Fórmula 1"
-    if norm in {"motogp", "moto gp"}:
-        return "MotoGP"
-    if norm in {"formula e", "formulae"}:
-        return "Fórmula E"
-    if norm in {"indycar", "indy car"}:
-        return "Indycar"
+        return "PRIMEIRA LIGA"
     return raw.upper()
 
 
@@ -191,7 +192,7 @@ def parse_motor_event(blob: str, raw_tournament: str, text_lines: list[str]) -> 
     clean_norm = normalize_search_text(event_title)
 
     if re.search(
-        r"\b(?:libres|libre|treinos\s+livres|livres|free\s+practice|practice|fp\s*[1-3]|previo|post|rueda\s+de\s+prensa|podio|reportaje|warm\s*up)\b",
+        r"\b(?:libres|libre|treinos\s+livres|livres|free\s+practice|practice|fp\s*[1-3])\b",
         clean_norm,
     ):
         return ("", "", False)
@@ -222,21 +223,15 @@ def parse_motor_event(blob: str, raw_tournament: str, text_lines: list[str]) -> 
             return ("", "", False)
         return (comp_name, event_title, True)
 
-    return (comp_name, event_title, True)
+    is_fav = any(k in clean_norm for k in ["carrera", "race", "sprint"])
+    return (comp_name, event_title, is_fav)
 
 
 def _is_non_football_premier_event(padded_blob: str) -> bool:
-    if any(
-        tok in padded_blob
-        for tok in (
-            " baloncesto ", " basketball ", " euroliga ", " euroleague ", " nba ",
-            " liga endesa ", " acb ", " tenis ", " tennis ", " atp ", " wta ",
-            " padel ", " balonmano ", " handball ", " voleibol ", " volleyball ",
-            " rugby ", " ciclismo ", " golf ", " motor ", " formula 1 ", " f1 ",
-            " motogp ", " superbike ", " darts ", " dardos ", " snooker ",
-            " esports ", " e-sports ", " gaming ",
-        )
-    ):
+    """Detecta torneos o eventos de otros deportes con la palabra 'premier' (ej. WBSC Premier 12)."""
+    if re.search(r"\bwbsc\s+premier(?:\s+\d+)?\b", padded_blob):
+        return True
+    if " premier 12 " in padded_blob or re.search(r"\bpremier\s*12\b", padded_blob):
         return True
     non_football_tokens = (
         " beisbol ", " baseball ", " wbsc ", " softball ", " softbol ",
@@ -247,28 +242,23 @@ def _is_non_football_premier_event(padded_blob: str) -> bool:
 
 def _is_english_premier_league(padded_blob: str) -> bool:
     """Valida por lista blanca que una mención a 'Premier League' corresponda realmente a la liga inglesa."""
-    if not PREMIER_RE.search(padded_blob):
+    if any(tok in padded_blob for tok in (" women ", " femenina ", " femenino ", " u21 ", " u18 ", " sub 21 ", " sub 18 ", " premier 2 ", " premier league 2 ", " premier league cup ", " international cup ", " asia trophy ")):
         return False
-    if any(
-        bad in padded_blob
-        for bad in (
-            " darts ", " dardos ", " pdc ", " snooker ", " futsal ", " futbol sala ",
-            " beach soccer ", " futbol playa ", " esports ", " e-sports ",
-            " hockey ", " rugby ", " handball ", " volleyball ", " basketball ",
-            " u18 ", " u21 ", " u23 ", " premier league 2 ", " pl2 ",
-            " women ", " femenina ", " scotland ", " scottish ", " wales ", " welsh ",
-            " ireland ", " irish ", " northern ireland ", " egypt ", " egipto ",
-            " kenya ", " uganda ", " zambia ", " tanzania ", " ethiopia ",
-            " bangladesh ", " india ", " asia ", " bangla ", " malta ", " armenia ",
-        )
-    ):
-        return False
-    return (
-        " premier league " in padded_blob
-        or " english premier league " in padded_blob
-        or " epl " in padded_blob
-        or bool(ENGLISH_PREMIER_CLUBS_RE.search(padded_blob))
+    explicit_england_markers = (
+        " inglaterra - premier league ",
+        " england - premier league ",
+        " english premier league ",
+        " barclays premier league ",
+        " premier league inglesa ",
+        " premier league de inglaterra ",
+        " england premier league ",
     )
+    if any(m in padded_blob for m in explicit_england_markers):
+        return True
+    if re.search(r"(?:^|\s)premier(?:\s+league)?(?:\s|$)", padded_blob):
+        if ENGLISH_PREMIER_CLUBS_RE.search(padded_blob):
+            return True
+    return False
 
 
 def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text_lines: list[str]) -> tuple[str, str, str, bool, bool, str, str]:
@@ -284,7 +274,8 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
     is_explicit_basketball = any(
         tok in padded_blob
         for tok in (
-            " baloncesto ", " basketball ", " liga femenina de baloncesto "
+            " baloncesto ", " basketball ", " lega basket ",
+            " pallacanestro ", " baskets ", " liga femenina de baloncesto "
         )
     )
     is_spain_basket = is_explicit_basketball and bool(SPAIN_SELECTION_RE.search(padded_blob))
