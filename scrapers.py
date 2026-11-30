@@ -1058,13 +1058,6 @@ def fetch_and_parse_agenda() -> list[dict]:
             )
 
             is_movistar_plus_channel = any(normalize_search_text(ch) in {"movistar plus+", "movistar plus", "movistar+"} for ch in channels)
-            if not sport and is_movistar_plus_channel:
-                sport = "Otros"
-                icon = "📺"
-                competition = tournament if tournament else "Movistar Plus+"
-                is_favorite = True
-                is_configured = True
-                comp_key = "other_movistar"
 
             if not sport:
                 continue
@@ -1072,7 +1065,6 @@ def fetch_and_parse_agenda() -> list[dict]:
             competition_label = normalize_competition_label(competition)
             normalized_competition = normalize_search_text(competition_label)
             if (
-                not is_movistar_plus_channel and (
                     normalized_competition == "brasil serie a"
                     or ("brasil" in normalized_competition and "serie a" in normalized_competition)
                 )
