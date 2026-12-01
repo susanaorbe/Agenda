@@ -71,7 +71,6 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             "evento": final_event,
             "tv_list": [str(c.get("name", "")).strip() for c in valid_stg_channels],
             "stg_channels": valid_stg_channels,
-            "stg_url": str(stg.get("event_url") or stg.get("url") or "https://sport-tv-guide.live/es/live/my-favorites").strip(),
             "fctv_url": "",
             "is_filtered": False,
             "is_configured": True,

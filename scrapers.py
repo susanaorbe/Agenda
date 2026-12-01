@@ -198,68 +198,6 @@ def _infer_sport_icon_from_label(sport_label: str, fallback_icon: str = "🏅") 
     return (clean_lbl.upper() if clean_lbl else "DEPORTE"), fallback_icon
 
 
-
-def _normalize_stg_channel_entry(raw_name: str, raw_country: str = "") -> dict | None:
-    txt = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(raw_name or "")).strip()
-    country = re.sub(r"[^A-Za-z]", "", str(raw_country or "")).strip().upper()
-    if country == "GB":
-        country = "UK"
-
-    m = re.match(r"^(.*?)\s*[\[\(]([A-Za-z]{2,3})[\]\)]\s*$", txt)
-    if m:
-        base_name = re.sub(r"\s+", " ", m.group(1)).strip()
-        parsed_cc = m.group(2).strip().upper()
-        if parsed_cc == "GB":
-            parsed_cc = "UK"
-        if base_name:
-            txt = base_name
-            if not country:
-                country = parsed_cc
-
-    if not txt or not re.search(r"[A-Za-z0-9]", txt):
-        return None
-    return {"name": txt, "country": country}
-
-
-def _merge_stg_channels(base_channels: list[dict], extra_channels: list[dict]) -> list[dict]:
-    merged: list[dict] = []
-    seen_exact: set[tuple[str, str]] = set()
-    index_by_name_empty_cc: dict[str, int] = {}
-
-    for raw in (list(base_channels or []) + list(extra_channels or [])):
-        if not isinstance(raw, dict):
-            continue
-        norm_ch = _normalize_stg_channel_entry(raw.get("name", ""), raw.get("country", ""))
-        if not norm_ch:
-            continue
-        name_key = normalize_search_text(norm_ch["name"])
-        cc = norm_ch["country"]
-        if not name_key:
-            continue
-
-        exact_key = (name_key, cc)
-        if exact_key in seen_exact:
-            continue
-
-        if cc and name_key in index_by_name_empty_cc:
-            idx = index_by_name_empty_cc.pop(name_key)
-            old_empty_key = (name_key, "")
-            seen_exact.discard(old_empty_key)
-            merged[idx] = norm_ch
-            seen_exact.add(exact_key)
-            continue
-
-        if not cc and any(normalize_search_text(m["name"]) == name_key for m in merged):
-            continue
-
-        seen_exact.add(exact_key)
-        if not cc and name_key not in index_by_name_empty_cc:
-            index_by_name_empty_cc[name_key] = len(merged)
-        merged.append(norm_ch)
-
-    return merged
-
-
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     """Inicia sesión en sport-tv-guide.live y extrae TODOS los eventos de Mis Ligas y Mis Equipos."""
     username = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
@@ -537,7 +475,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         if not hora:
                             hora = _parse_sport_tv_time(raw_hora)
 
-                        valid_canales = _merge_stg_channels([], canales)
+                        valid_canales = [c for c in canales if str(c.get("name", "")).strip()]
                         if not hora or not evento_raw or not valid_canales:
                             continue
 
@@ -569,17 +507,6 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
 
                         dedup_key = (ev_date.isoformat(), hora, normalize_search_text(final_comp), normalize_search_text(final_event))
                         if dedup_key in seen:
-                            for existing_ev in events:
-                                if (
-                                    existing_ev["date_iso"] == ev_date.isoformat()
-                                    and existing_ev["hora"] == hora
-                                    and normalize_search_text(existing_ev["competicion"]) == normalize_search_text(final_comp)
-                                    and normalize_search_text(existing_ev["evento"]) == normalize_search_text(final_event)
-                                ):
-                                    existing_ev["canales"] = _merge_stg_channels(existing_ev.get("canales") or [], valid_canales)
-                                    if "/event/" in event_url and "/event/" not in str(existing_ev.get("event_url") or ""):
-                                        existing_ev["event_url"] = event_url
-                                    break
                             continue
                         seen.add(dedup_key)
 
@@ -608,65 +535,6 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                     print(f"   -> [{section_label}] Eventos extraídos de sport-tv-guide.live: {section_count}")
                 except Exception as e:
                     print(f"   [{section_label}] Error extrayendo {section_url}: {e}")
-
-            detail_visited: dict[str, list[dict]] = {}
-            for ev_item in events:
-                ev_url = str(ev_item.get("event_url") or "").strip()
-                if not ev_url or "/event/" not in ev_url or ev_url == SPORT_TV_GUIDE_LOGIN_URL:
-                    ev_item["canales"] = _merge_stg_channels(ev_item.get("canales") or [], [])
-                    continue
-
-                if ev_url in detail_visited:
-                    ev_item["canales"] = _merge_stg_channels(ev_item.get("canales") or [], detail_visited[ev_url])
-                    continue
-
-                try:
-                    page.goto(ev_url, timeout=25000, wait_until="domcontentloaded")
-                    page.wait_for_timeout(800)
-                    dismiss_consent_banner(page)
-                    try:
-                        page.wait_for_selector("button, a, .stg-station", timeout=3500)
-                    except Exception:
-                        pass
-
-                    detail_channels = page.evaluate(r"""() => {
-                        const found = [];
-                        const seen = new Set();
-
-                        // Buscar únicamente los botones/enlaces hoja del bloque de estaciones del evento
-                        // con formato exacto "Nombre del canal [XX]" (ej. "DAZN Eleven 2 [PT]", "Sky Sports Main Event [UK]").
-                        // Excluimos cualquier elemento dentro de cabecera/navegación/tablas laterales.
-                        const candidates = document.querySelectorAll("button, a, [role='button']");
-                        for (const el of candidates) {
-                            if (el.closest("header, nav, footer, aside")) continue;
-                            if (el.querySelector("button, a, [role='button']")) continue;
-
-                            const clean = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
-                            if (!clean || clean.length > 80) continue;
-
-                            const m = clean.match(/^(.+?)\s*\[([A-Za-z]{2,3})\]$/);
-                            if (!m) continue;
-
-                            const name = m[1].replace(/\s+/g, " ").trim();
-                            let country = m[2].toUpperCase();
-                            if (country === "GB") country = "UK";
-                            if (!name || !/[A-Za-z0-9]/.test(name)) continue;
-
-                            const key = name.toLowerCase() + "|" + country;
-                            if (!seen.has(key)) {
-                                seen.add(key);
-                                found.push({ name, country });
-                            }
-                        }
-
-                        return found;
-                    }""") or []
-
-                    detail_visited[ev_url] = detail_channels
-                    ev_item["canales"] = _merge_stg_channels(ev_item.get("canales") or [], detail_channels)
-                except Exception as e:
-                    print(f"   [Detalle evento] Error consultando {ev_url}: {e}")
-                    ev_item["canales"] = _merge_stg_channels(ev_item.get("canales") or [], [])
 
         except Exception as e:
             print(f"Error en sport-tv-guide.live: {e}")
