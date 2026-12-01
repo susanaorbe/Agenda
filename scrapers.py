@@ -311,8 +311,15 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                 const sportEl = el.querySelector('.stg-match-sport');
                                 const deporteDom = (sportEl ? (sportEl.innerText || sportEl.textContent) : '').replace(/\s+/g, ' ').trim();
 
-                                const linkEl = el.querySelector('a.stg-match-event-link, .stg-match-title-row a, a[href*="/event/"], a[href]');
-                                const eventHref = linkEl ? (linkEl.href || linkEl.getAttribute('href') || '').trim() : '';
+                                const linkEl = el.querySelector('a.stg-match-event-link, .stg-match-title-row a, a[href*="/event/"]');
+                                let eventHref = '';
+                                for (const a of el.querySelectorAll('a[href]')) {
+                                    const h = (a.getAttribute('href') || '').trim();
+                                    if (h.includes('/event/') && !h.includes('createEventICS')) {
+                                        eventHref = a.href || h;
+                                        break;
+                                    }
+                                }
                                 const evento = (
                                     (linkEl && (linkEl.innerText || linkEl.textContent)) ||
                                     (reminderBtn && reminderBtn.getAttribute('data-event-title')) ||
@@ -382,8 +389,14 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                 if (!timeEl || inlineCols.length === 0) continue;
 
                                 const hora = (timeEl.innerText || timeEl.textContent || '').trim();
-                                const rowLinkEl = el.querySelector('a[href*="/event/"], .col-inline a[href], a[href]');
-                                const eventHref = rowLinkEl ? (rowLinkEl.href || rowLinkEl.getAttribute('href') || '').trim() : '';
+                                let eventHref = '';
+                                for (const a of el.querySelectorAll('a[href]')) {
+                                    const h = (a.getAttribute('href') || '').trim();
+                                    if (h.includes('/event/') && !h.includes('createEventICS')) {
+                                        eventHref = a.href || h;
+                                        break;
+                                    }
+                                }
                                 const evento = (inlineCols[0]?.innerText || inlineCols[0]?.textContent || '').replace(/\s+/g, ' ').trim();
                                 const competicion = (inlineCols[1]?.innerText || inlineCols[1]?.textContent || '').replace(/\s+/g, ' ').trim();
 
