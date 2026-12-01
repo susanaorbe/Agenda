@@ -216,7 +216,7 @@ def _normalize_stg_channel_entry(raw_name: str, raw_country: str = "") -> dict |
             if not country:
                 country = parsed_cc
 
-    if not txt:
+    if not txt or not re.search(r"[A-Za-z0-9]", txt):
         return None
     return {"name": txt, "country": country}
 
@@ -569,6 +569,17 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
 
                         dedup_key = (ev_date.isoformat(), hora, normalize_search_text(final_comp), normalize_search_text(final_event))
                         if dedup_key in seen:
+                            for existing_ev in events:
+                                if (
+                                    existing_ev["date_iso"] == ev_date.isoformat()
+                                    and existing_ev["hora"] == hora
+                                    and normalize_search_text(existing_ev["competicion"]) == normalize_search_text(final_comp)
+                                    and normalize_search_text(existing_ev["evento"]) == normalize_search_text(final_event)
+                                ):
+                                    existing_ev["canales"] = _merge_stg_channels(existing_ev.get("canales") or [], valid_canales)
+                                    if "/event/" in event_url and "/event/" not in str(existing_ev.get("event_url") or ""):
+                                        existing_ev["event_url"] = event_url
+                                    break
                             continue
                         seen.add(dedup_key)
 
@@ -625,35 +636,16 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         const found = [];
                         const seen = new Set();
 
-                        const addChannel = (rawName, rawCountry = "") => {
-                            let name = String(rawName || "").replace(/\s+/g, " ").trim();
-                            let country = String(rawCountry || "").replace(/[^A-Za-z]/g, "").trim().toUpperCase();
+                        const addStationLabel = (rawText) => {
+                            const clean = String(rawText || "").replace(/\s+/g, " ").trim();
+                            if (!clean || clean.length > 85) return;
+                            // Solo aceptar botones/etiquetas de estación del evento con formato "Canal [PAÍS]" (2-3 letras)
+                            const m = clean.match(/^(.+?)\s*\[([A-Za-z]{2,3})\]$/);
+                            if (!m) return;
+                            const name = m[1].replace(/\s+/g, " ").trim();
+                            let country = m[2].toUpperCase();
                             if (country === "GB") country = "UK";
-
-                            if (!name || name.length > 90) return;
-                            const low = name.toLowerCase();
-                            if (
-                                low.includes("cómo verlo") ||
-                                low.includes("como verlo") ||
-                                low.includes("dónde ver") ||
-                                low.includes("donde ver") ||
-                                low.includes("elige la estación") ||
-                                low.includes("pick countries") ||
-                                low.includes("resumen:") ||
-                                low.startsWith("http")
-                            ) {
-                                return;
-                            }
-
-                            const m = name.match(/^(.*?)\s*[\[\(]([A-Za-z]{2,3})[\]\)]\s*$/);
-                            if (m) {
-                                name = m[1].replace(/\s+/g, " ").trim();
-                                if (!country) {
-                                    country = m[2].toUpperCase();
-                                    if (country === "GB") country = "UK";
-                                }
-                            }
-                            if (!name) return;
+                            if (!name || !/[A-Za-z0-9]/.test(name)) return;
 
                             const key = name.toLowerCase() + "|" + country;
                             if (!seen.has(key)) {
@@ -662,50 +654,39 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                             }
                         };
 
-                        const stationSelectors = [
-                            ".stg-match-stations .stg-station",
-                            ".stg-station",
-                            "[class*='station-btn']",
-                            "[class*='station-item']",
-                            "[class*='tv-station'] button",
-                            "[class*='tv-station'] a",
-                            "button[data-station]",
-                            "[data-station-name]"
-                        ];
-                        for (const sel of stationSelectors) {
-                            for (const el of document.querySelectorAll(sel)) {
-                                const img = el.querySelector("img");
-                                const countryEl = el.querySelector(".stg-station-country, [class*='country']");
-                                const ccFromDom = countryEl ? (countryEl.innerText || countryEl.textContent || "") : (el.getAttribute("data-country") || "");
-                                const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
-                                const titleOrAlt = (
-                                    el.getAttribute("data-station-name") ||
-                                    el.getAttribute("data-station") ||
-                                    el.getAttribute("title") ||
-                                    (img && (img.getAttribute("alt") || img.getAttribute("title"))) ||
-                                    ""
-                                ).replace(/\s+/g, " ").trim();
-
-                                if (txt && /[\[\(][A-Za-z]{2,3}[\]\)]/.test(txt)) {
-                                    addChannel(txt, ccFromDom);
-                                } else if (titleOrAlt) {
-                                    addChannel(titleOrAlt, ccFromDom);
-                                } else if (txt) {
-                                    addChannel(txt, ccFromDom);
-                                }
+                        // Buscar únicamente botones o enlaces leaf que muestren "Nombre del canal [XX]"
+                        // (bloque "Elige la estación de TV" de la ficha individual del evento)
+                        const candidates = document.querySelectorAll("button, a, [role='button'], [data-station], [data-station-name]");
+                        for (const el of candidates) {
+                            // Evitar contenedores padres que engloben varios botones
+                            if (el.querySelector("button, a, [role='button']")) continue;
+                            const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+                            if (txt) {
+                                addStationLabel(txt);
                             }
                         }
 
-                        for (const img of document.querySelectorAll("img[data-src*='tvm-station'], img[src*='tvm-station']")) {
-                            const chName = (img.getAttribute("title") || img.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
-                            const src = (img.getAttribute("data-src") || img.getAttribute("src") || "").toLowerCase();
-                            let countryHint = "";
-                            const codeMatch = src.match(/tvm-station-([a-z]{2,3})-/);
-                            if (codeMatch) {
-                                countryHint = codeMatch[1].toUpperCase();
-                                if (countryHint === "GB") countryHint = "UK";
+                        // Respaldo por si las estaciones están en .stg-station dentro de la ficha
+                        if (found.length === 0) {
+                            for (const st of document.querySelectorAll(".stg-match-stations .stg-station, .stg-station")) {
+                                const img = st.querySelector("img");
+                                const countryEl = st.querySelector(".stg-station-country");
+                                const chName = (
+                                    st.getAttribute("title") ||
+                                    (img && (img.getAttribute("alt") || img.getAttribute("title"))) ||
+                                    ""
+                                ).replace(/\s+/g, " ").trim();
+                                let cc = (countryEl ? (countryEl.innerText || countryEl.textContent) : "")
+                                    .replace(/\s+/g, " ").trim().toUpperCase();
+                                if (cc === "GB") cc = "UK";
+                                if (chName && /[A-Za-z0-9]/.test(chName)) {
+                                    const key = chName.toLowerCase() + "|" + cc;
+                                    if (!seen.has(key)) {
+                                        seen.add(key);
+                                        found.push({ name: chName, country: cc });
+                                    }
+                                }
                             }
-                            addChannel(chName, countryHint);
                         }
 
                         return found;
