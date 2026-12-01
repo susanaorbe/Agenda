@@ -568,35 +568,21 @@ function safePlayerUrl(ch) {
 }
 
 function linkAgendaChannelsToCdn() {
-    document.querySelectorAll('#futbolenlatvTable .stg-event-card').forEach(card => {
-        const seenResolved = new Set();
-        card.querySelectorAll('.stg-cdn-channel').forEach(btn => {
-            const rawName = cleanSportTvGuideChannelLabel(btn.getAttribute('data-ch-name') || '');
-            if (!rawName || !/[a-zA-Z0-9]/.test(rawName)) {
-                btn.remove();
-                return;
-            }
-            const countryHint = String(
-                btn.getAttribute('data-ch-country') || extractCountryCodeFromLabel(rawName) || ''
-            ).trim();
-            const mappedName = resolveMappedFavoriteName(rawName, countryHint);
-            const catalogCh = findCatalogChannel(rawName, countryHint);
-            const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
-            const displayLabel = (catalogCh?.name || mappedName || rawName).trim();
+    document.querySelectorAll('#futbolenlatvTable .stg-cdn-channel').forEach(btn => {
+        const rawName = cleanSportTvGuideChannelLabel(btn.getAttribute('data-ch-name') || '');
+        const countryHint = String(
+            btn.getAttribute('data-ch-country') || extractCountryCodeFromLabel(rawName) || ''
+        ).trim();
+        const mappedName = resolveMappedFavoriteName(rawName, countryHint);
+        const catalogCh = findCatalogChannel(rawName, countryHint);
+        const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
+        const displayLabel = catalogCh?.name || mappedName || rawName;
 
-            const dedupKey = cleanStr(displayLabel);
-            if (!dedupKey || seenResolved.has(dedupKey)) {
-                btn.remove();
-                return;
-            }
-            seenResolved.add(dedupKey);
-
-            btn.textContent = '▶ ' + displayLabel;
-            btn.onclick = (e) => {
-                e.preventDefault();
-                openPlayerModal(displayLabel, playerUrl || '');
-            };
-        });
+        btn.textContent = '▶ ' + displayLabel;
+        btn.onclick = (e) => {
+            e.preventDefault();
+            openPlayerModal(displayLabel, playerUrl || '');
+        };
     });
 
     document.querySelectorAll('#futbolenlatvTable .stg-event-card').forEach(row => {
