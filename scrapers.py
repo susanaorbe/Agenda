@@ -311,7 +311,8 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                 const sportEl = el.querySelector('.stg-match-sport');
                                 const deporteDom = (sportEl ? (sportEl.innerText || sportEl.textContent) : '').replace(/\s+/g, ' ').trim();
 
-                                const linkEl = el.querySelector('a.stg-match-event-link, .stg-match-title-row a, a[href*="/event/"]');
+                                const linkEl = el.querySelector('a.stg-match-event-link, .stg-match-title-row a, a[href*="/event/"], a[href]');
+                                const eventHref = linkEl ? (linkEl.href || linkEl.getAttribute('href') || '').trim() : '';
                                 const evento = (
                                     (linkEl && (linkEl.innerText || linkEl.textContent)) ||
                                     (reminderBtn && reminderBtn.getAttribute('data-event-title')) ||
@@ -364,6 +365,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     hora,
                                     deporteDom,
                                     evento,
+                                    eventHref,
                                     competicion,
                                     canales
                                 });
@@ -380,6 +382,8 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                 if (!timeEl || inlineCols.length === 0) continue;
 
                                 const hora = (timeEl.innerText || timeEl.textContent || '').trim();
+                                const rowLinkEl = el.querySelector('a[href*="/event/"], .col-inline a[href], a[href]');
+                                const eventHref = rowLinkEl ? (rowLinkEl.href || rowLinkEl.getAttribute('href') || '').trim() : '';
                                 const evento = (inlineCols[0]?.innerText || inlineCols[0]?.textContent || '').replace(/\s+/g, ' ').trim();
                                 const competicion = (inlineCols[1]?.innerText || inlineCols[1]?.textContent || '').replace(/\s+/g, ' ').trim();
 
@@ -412,6 +416,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     hora,
                                     deporteDom: '',
                                     evento,
+                                    eventHref,
                                     competicion,
                                     canales
                                 });
@@ -430,6 +435,8 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         evento_raw = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(item.get("evento", ""))).strip()
                         competicion_raw = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(item.get("competicion", ""))).strip()
                         deporte_dom = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(item.get("deporteDom", ""))).strip()
+                        raw_event_href = str(item.get("eventHref", "")).strip()
+                        event_url = urljoin("https://sport-tv-guide.live", raw_event_href) if raw_event_href else section_url
                         canales = item.get("canales") or []
 
                         ev_date = today_date
@@ -455,7 +462,8 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         if not hora:
                             hora = _parse_sport_tv_time(raw_hora)
 
-                        if not hora or not evento_raw:
+                        valid_canales = [c for c in canales if str(c.get("name", "")).strip()]
+                        if not hora or not evento_raw or not valid_canales:
                             continue
 
                         if not iso_dt_match and not item.get("startAtUtc"):
@@ -480,20 +488,9 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     except ValueError:
                                         ev_date = today_date
 
-                        if contains_previo_or_previa(competicion_raw, evento_raw, deporte_dom):
-                            continue
-
-                        inferred_sport, inferred_icon = _infer_sport_icon_from_label(deporte_dom, section_icon)
-                        allowed, _, final_sport, final_icon, final_comp, final_event, comp_key = is_event_allowed_by_futbolenlatv_rules(
-                            sport_label=inferred_sport,
-                            competition_label=competicion_raw,
-                            event_title=evento_raw,
-                            raw_lines=[evento_raw],
-                        )
-                        if not allowed:
-                            continue
-                        if contains_previo_or_previa(final_comp, final_event):
-                            continue
+                        final_sport, final_icon = _infer_sport_icon_from_label(deporte_dom, section_icon)
+                        final_comp = normalize_competition_label(competicion_raw)
+                        final_event = evento_raw.upper()
 
                         dedup_key = (ev_date.isoformat(), hora, normalize_search_text(final_comp), normalize_search_text(final_event))
                         if dedup_key in seen:
@@ -512,12 +509,13 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                             "fecha_label": "Hoy" if ev_date == today_date else ev_date.strftime("%d/%m"),
                             "hora": hora,
                             "deporte": final_sport,
-                            "icono": final_icon or inferred_icon,
+                            "icono": final_icon,
                             "competicion": final_comp,
                             "evento": final_event,
-                            "comp_key": comp_key or normalize_search_text(final_comp),
+                            "comp_key": normalize_search_text(final_comp),
                             "is_filtered": False,
-                            "canales": canales,
+                            "event_url": event_url,
+                            "canales": valid_canales,
                         })
                         section_count += 1
 

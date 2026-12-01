@@ -46,7 +46,8 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
         unified_events.append(ev_copy)
 
     for stg in (sport_tv_guide_events or []):
-        if contains_previo_or_previa(stg.get("competicion", ""), stg.get("evento", "")):
+        valid_stg_channels = [c for c in (stg.get("canales") or []) if str(c.get("name", "")).strip()]
+        if not valid_stg_channels:
             continue
         try:
             ev_d = date.fromisoformat(str(stg.get("date_iso", "")))
@@ -68,8 +69,9 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             "icono": final_icon,
             "competicion": final_comp,
             "evento": final_event,
-            "tv_list": [str(c.get("name", "")) for c in (stg.get("canales") or []) if c.get("name")],
-            "stg_channels": stg.get("canales") or [],
+            "tv_list": [str(c.get("name", "")).strip() for c in valid_stg_channels],
+            "stg_channels": valid_stg_channels,
+            "stg_url": str(stg.get("event_url") or stg.get("url") or "https://sport-tv-guide.live/es/live/my-favorites").strip(),
             "fctv_url": "",
             "is_filtered": False,
             "is_configured": True,
@@ -99,6 +101,13 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
         for ev in futbolenlatv_events:
             tv_badges_list = []
             if ev.get("source") == "cdnlive":
+                stg_safe_url = escape(
+                    str(ev.get("stg_url") or "https://sport-tv-guide.live/es/live/my-favorites"),
+                    quote=True,
+                )
+                tv_badges_list.append(
+                    f'<a href="{stg_safe_url}" target="_blank" rel="noopener noreferrer" class="channel-action" title="Ver en SPORT TV GUIDE">▶ SPORT TV GUIDE</a>'
+                )
                 for ch_obj in ev.get("stg_channels", []):
                     raw_ch_name = str(ch_obj.get("name", "")).strip()
                     raw_ch_country = str(ch_obj.get("country", "")).strip()
