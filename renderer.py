@@ -101,13 +101,6 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
         for ev in futbolenlatv_events:
             tv_badges_list = []
             if ev.get("source") == "cdnlive":
-                stg_safe_url = escape(
-                    str(ev.get("stg_url") or "https://sport-tv-guide.live/es/live/my-favorites"),
-                    quote=True,
-                )
-                tv_badges_list.append(
-                    f'<a href="{stg_safe_url}" target="_blank" rel="noopener noreferrer" class="channel-action" title="Ver en SPORT TV GUIDE">▶ SPORT TV GUIDE</a>'
-                )
                 for ch_obj in ev.get("stg_channels", []):
                     raw_ch_name = str(ch_obj.get("name", "")).strip()
                     raw_ch_country = str(ch_obj.get("country", "")).strip()

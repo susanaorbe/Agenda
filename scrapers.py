@@ -198,6 +198,68 @@ def _infer_sport_icon_from_label(sport_label: str, fallback_icon: str = "🏅") 
     return (clean_lbl.upper() if clean_lbl else "DEPORTE"), fallback_icon
 
 
+
+def _normalize_stg_channel_entry(raw_name: str, raw_country: str = "") -> dict | None:
+    txt = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(raw_name or "")).strip()
+    country = re.sub(r"[^A-Za-z]", "", str(raw_country or "")).strip().upper()
+    if country == "GB":
+        country = "UK"
+
+    m = re.match(r"^(.*?)\s*[\[\(]([A-Za-z]{2,3})[\]\)]\s*$", txt)
+    if m:
+        base_name = re.sub(r"\s+", " ", m.group(1)).strip()
+        parsed_cc = m.group(2).strip().upper()
+        if parsed_cc == "GB":
+            parsed_cc = "UK"
+        if base_name:
+            txt = base_name
+            if not country:
+                country = parsed_cc
+
+    if not txt:
+        return None
+    return {"name": txt, "country": country}
+
+
+def _merge_stg_channels(base_channels: list[dict], extra_channels: list[dict]) -> list[dict]:
+    merged: list[dict] = []
+    seen_exact: set[tuple[str, str]] = set()
+    index_by_name_empty_cc: dict[str, int] = {}
+
+    for raw in (list(base_channels or []) + list(extra_channels or [])):
+        if not isinstance(raw, dict):
+            continue
+        norm_ch = _normalize_stg_channel_entry(raw.get("name", ""), raw.get("country", ""))
+        if not norm_ch:
+            continue
+        name_key = normalize_search_text(norm_ch["name"])
+        cc = norm_ch["country"]
+        if not name_key:
+            continue
+
+        exact_key = (name_key, cc)
+        if exact_key in seen_exact:
+            continue
+
+        if cc and name_key in index_by_name_empty_cc:
+            idx = index_by_name_empty_cc.pop(name_key)
+            old_empty_key = (name_key, "")
+            seen_exact.discard(old_empty_key)
+            merged[idx] = norm_ch
+            seen_exact.add(exact_key)
+            continue
+
+        if not cc and any(normalize_search_text(m["name"]) == name_key for m in merged):
+            continue
+
+        seen_exact.add(exact_key)
+        if not cc and name_key not in index_by_name_empty_cc:
+            index_by_name_empty_cc[name_key] = len(merged)
+        merged.append(norm_ch)
+
+    return merged
+
+
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     """Inicia sesión en sport-tv-guide.live y extrae TODOS los eventos de Mis Ligas y Mis Equipos."""
     username = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
@@ -475,7 +537,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         if not hora:
                             hora = _parse_sport_tv_time(raw_hora)
 
-                        valid_canales = [c for c in canales if str(c.get("name", "")).strip()]
+                        valid_canales = _merge_stg_channels([], canales)
                         if not hora or not evento_raw or not valid_canales:
                             continue
 
@@ -535,6 +597,125 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                     print(f"   -> [{section_label}] Eventos extraídos de sport-tv-guide.live: {section_count}")
                 except Exception as e:
                     print(f"   [{section_label}] Error extrayendo {section_url}: {e}")
+
+            detail_visited: dict[str, list[dict]] = {}
+            for ev_item in events:
+                ev_url = str(ev_item.get("event_url") or "").strip()
+                if not ev_url or "/event/" not in ev_url or ev_url == SPORT_TV_GUIDE_LOGIN_URL:
+                    ev_item["canales"] = _merge_stg_channels(ev_item.get("canales") or [], [])
+                    continue
+
+                if ev_url in detail_visited:
+                    ev_item["canales"] = _merge_stg_channels(ev_item.get("canales") or [], detail_visited[ev_url])
+                    continue
+
+                try:
+                    page.goto(ev_url, timeout=25000, wait_until="domcontentloaded")
+                    page.wait_for_timeout(800)
+                    dismiss_consent_banner(page)
+                    try:
+                        page.wait_for_selector(
+                            ".stg-station, .stg-match-stations, [class*='station'], img[src*='tvm-station'], img[data-src*='tvm-station']",
+                            timeout=3500,
+                        )
+                    except Exception:
+                        pass
+
+                    detail_channels = page.evaluate(r"""() => {
+                        const found = [];
+                        const seen = new Set();
+
+                        const addChannel = (rawName, rawCountry = "") => {
+                            let name = String(rawName || "").replace(/\s+/g, " ").trim();
+                            let country = String(rawCountry || "").replace(/[^A-Za-z]/g, "").trim().toUpperCase();
+                            if (country === "GB") country = "UK";
+
+                            if (!name || name.length > 90) return;
+                            const low = name.toLowerCase();
+                            if (
+                                low.includes("cómo verlo") ||
+                                low.includes("como verlo") ||
+                                low.includes("dónde ver") ||
+                                low.includes("donde ver") ||
+                                low.includes("elige la estación") ||
+                                low.includes("pick countries") ||
+                                low.includes("resumen:") ||
+                                low.startsWith("http")
+                            ) {
+                                return;
+                            }
+
+                            const m = name.match(/^(.*?)\s*[\[\(]([A-Za-z]{2,3})[\]\)]\s*$/);
+                            if (m) {
+                                name = m[1].replace(/\s+/g, " ").trim();
+                                if (!country) {
+                                    country = m[2].toUpperCase();
+                                    if (country === "GB") country = "UK";
+                                }
+                            }
+                            if (!name) return;
+
+                            const key = name.toLowerCase() + "|" + country;
+                            if (!seen.has(key)) {
+                                seen.add(key);
+                                found.push({ name, country });
+                            }
+                        };
+
+                        const stationSelectors = [
+                            ".stg-match-stations .stg-station",
+                            ".stg-station",
+                            "[class*='station-btn']",
+                            "[class*='station-item']",
+                            "[class*='tv-station'] button",
+                            "[class*='tv-station'] a",
+                            "button[data-station]",
+                            "[data-station-name]"
+                        ];
+                        for (const sel of stationSelectors) {
+                            for (const el of document.querySelectorAll(sel)) {
+                                const img = el.querySelector("img");
+                                const countryEl = el.querySelector(".stg-station-country, [class*='country']");
+                                const ccFromDom = countryEl ? (countryEl.innerText || countryEl.textContent || "") : (el.getAttribute("data-country") || "");
+                                const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+                                const titleOrAlt = (
+                                    el.getAttribute("data-station-name") ||
+                                    el.getAttribute("data-station") ||
+                                    el.getAttribute("title") ||
+                                    (img && (img.getAttribute("alt") || img.getAttribute("title"))) ||
+                                    ""
+                                ).replace(/\s+/g, " ").trim();
+
+                                if (txt && /[\[\(][A-Za-z]{2,3}[\]\)]/.test(txt)) {
+                                    addChannel(txt, ccFromDom);
+                                } else if (titleOrAlt) {
+                                    addChannel(titleOrAlt, ccFromDom);
+                                } else if (txt) {
+                                    addChannel(txt, ccFromDom);
+                                }
+                            }
+                        }
+
+                        for (const img of document.querySelectorAll("img[data-src*='tvm-station'], img[src*='tvm-station']")) {
+                            const chName = (img.getAttribute("title") || img.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
+                            const src = (img.getAttribute("data-src") || img.getAttribute("src") || "").toLowerCase();
+                            let countryHint = "";
+                            const codeMatch = src.match(/tvm-station-([a-z]{2,3})-/);
+                            if (codeMatch) {
+                                countryHint = codeMatch[1].toUpperCase();
+                                if (countryHint === "GB") countryHint = "UK";
+                            }
+                            addChannel(chName, countryHint);
+                        }
+
+                        return found;
+                    }""") or []
+
+                    detail_visited[ev_url] = detail_channels
+                    ev_item["canales"] = _merge_stg_channels(ev_item.get("canales") or [], detail_channels)
+                except Exception as e:
+                    print(f"   [Detalle evento] Error consultando {ev_url}: {e}")
+                    ev_item["canales"] = _merge_stg_channels(ev_item.get("canales") or [], [])
 
         except Exception as e:
             print(f"Error en sport-tv-guide.live: {e}")
