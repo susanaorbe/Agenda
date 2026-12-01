@@ -42,6 +42,14 @@ def _has_whole_word(text_norm: str, words: list[str]) -> bool:
     return bool(re.search(rf"(?<![a-z0-9])(?:{escaped})(?![a-z0-9])", text_norm))
 
 
+def _clean_station_name(raw_name: str) -> str:
+    """Limpia sufijos tipo ' - Live: ...' dejando solo el nombre del canal."""
+    cleaned = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(raw_name or "")).strip()
+    cleaned = re.sub(r"\s*(?:[-–—|]+|:)\s*live\s*:.*$", "", cleaned, flags=re.IGNORECASE).strip()
+    cleaned = re.sub(r"\s+-\s+live\b.*$", "", cleaned, flags=re.IGNORECASE).strip()
+    return cleaned
+
+
 def update_channels_json_from_api():
     """Consulta la API oficial de CDN Live TV y actualiza channels.json correctamente."""
     api_url = "https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free"
@@ -279,18 +287,20 @@ def _extract_channels_from_live_other_stations(page, event_url: str, fallback_ch
             return results;
         }""")
 
-        clean_list = [
-            {
-                "name": str(ch.get("name", "")).strip(),
-                "country": (
-                    "UK"
-                    if str(ch.get("country", "")).strip().upper() == "GB"
-                    else str(ch.get("country", "")).strip().upper()
-                ),
-            }
-            for ch in (extracted or [])
-            if str(ch.get("name", "")).strip()
-        ]
+        clean_list = []
+        seen_clean = set()
+        for ch in (extracted or []):
+            clean_name = _clean_station_name(ch.get("name", ""))
+            if not clean_name:
+                continue
+            country = str(ch.get("country", "")).strip().upper()
+            if country == "GB":
+                country = "UK"
+            dedup_k = (clean_name.lower(), country)
+            if dedup_k not in seen_clean:
+                seen_clean.add(dedup_k)
+                clean_list.append({"name": clean_name, "country": country})
+
         return clean_list if clean_list else fallback_channels
     except Exception as e:
         print(f"   Aviso leyendo .liveOtherStations en {event_url}: {e}")
@@ -599,18 +609,19 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     except ValueError:
                                         ev_date = today_date
 
-                        fallback_canales = [
-                            {
-                                "name": str(c.get("name", "")).strip(),
-                                "country": (
-                                    "UK"
-                                    if str(c.get("country", "")).strip().upper() == "GB"
-                                    else str(c.get("country", "")).strip().upper()
-                                ),
-                            }
-                            for c in (item.get("canales") or [])
-                            if str(c.get("name", "")).strip()
-                        ]
+                        fallback_canales = []
+                        seen_fb = set()
+                        for c in (item.get("canales") or []):
+                            c_name = _clean_station_name(c.get("name", ""))
+                            if not c_name:
+                                continue
+                            c_country = str(c.get("country", "")).strip().upper()
+                            if c_country == "GB":
+                                c_country = "UK"
+                            fb_k = (c_name.lower(), c_country)
+                            if fb_k not in seen_fb:
+                                seen_fb.add(fb_k)
+                                fallback_canales.append({"name": c_name, "country": c_country})
 
                         if event_url and "/event/" in event_url:
                             if event_url not in stations_cache:
