@@ -584,7 +584,7 @@ function linkAgendaChannelsToCdn() {
             const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
             const displayLabel = (catalogCh?.name || mappedName || rawName).trim();
 
-            const dedupKey = normalizeText(displayLabel);
+            const dedupKey = cleanStr(displayLabel);
             if (!dedupKey || seenResolved.has(dedupKey)) {
                 btn.remove();
                 return;
