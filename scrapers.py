@@ -198,8 +198,107 @@ def _infer_sport_icon_from_label(sport_label: str, fallback_icon: str = "🏅") 
     return (clean_lbl.upper() if clean_lbl else "DEPORTE"), fallback_icon
 
 
+def _extract_channels_from_live_other_stations(page, event_url: str, fallback_channels: list[dict]) -> list[dict]:
+    """Abre la URL del evento y extrae los canales de .liveOtherStations."""
+    if not event_url or "/event/" not in event_url:
+        return fallback_channels
+
+    try:
+        page.goto(event_url, timeout=20000, wait_until="domcontentloaded")
+        page.wait_for_timeout(500)
+        dismiss_consent_banner(page)
+        try:
+            page.wait_for_selector(".liveOtherStations", timeout=3500)
+        except Exception:
+            pass
+
+        extracted = page.evaluate(r"""() => {
+            const container = document.querySelector('.liveOtherStations');
+            if (!container) return [];
+
+            const results = [];
+            const seen = new Set();
+
+            const addChannel = (rawName, rawCountry, imgSrc = '') => {
+                const name = String(rawName || '').replace(/\s+/g, ' ').trim();
+                if (!name) return;
+
+                let country = String(rawCountry || '').replace(/\s+/g, ' ').trim().toUpperCase();
+                if (country === 'GB') country = 'UK';
+
+                if (!country && imgSrc) {
+                    const lowSrc = imgSrc.toLowerCase();
+                    if (lowSrc.includes('tvm-station-pt-')) country = 'PT';
+                    else if (lowSrc.includes('tvm-station-fr-')) country = 'FR';
+                    else if (lowSrc.includes('tvm-station-uk-')) country = 'UK';
+                    else if (lowSrc.includes('tvm-station-es-')) country = 'ES';
+                    else if (lowSrc.includes('tvm-station-it-')) country = 'IT';
+                    else if (lowSrc.includes('tvm-station-de-')) country = 'DE';
+                    else if (lowSrc.includes('tvm-station-us-')) country = 'US';
+                }
+
+                const key = name.toLowerCase() + '|' + country;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    results.push({ name, country });
+                }
+            };
+
+            const items = container.querySelectorAll('.stg-station, a, li, .station-item, [title]');
+            for (const el of items) {
+                const img = el.querySelector('img');
+                const countryEl = el.querySelector('.stg-station-country, .country, .flag-code');
+                const titleAttr = el.getAttribute('title') || '';
+                const imgTitle = img ? (img.getAttribute('title') || '') : '';
+                const imgAlt = img ? (img.getAttribute('alt') || '') : '';
+                const imgSrc = img ? (img.getAttribute('data-src') || img.getAttribute('src') || '') : '';
+
+                let name = titleAttr || imgTitle || imgAlt;
+                if (!name && !img) {
+                    const clone = el.cloneNode(true);
+                    if (countryEl) {
+                        for (const cNode of clone.querySelectorAll('.stg-station-country, .country, .flag-code')) {
+                            cNode.remove();
+                        }
+                    }
+                    name = (clone.innerText || clone.textContent || '').trim();
+                }
+
+                const countryText = countryEl ? (countryEl.innerText || countryEl.textContent || '') : '';
+                addChannel(name, countryText, imgSrc);
+            }
+
+            if (results.length === 0) {
+                for (const img of container.querySelectorAll('img')) {
+                    const name = img.getAttribute('title') || img.getAttribute('alt') || '';
+                    const src = img.getAttribute('data-src') || img.getAttribute('src') || '';
+                    addChannel(name, '', src);
+                }
+            }
+
+            return results;
+        }""")
+
+        clean_list = [
+            {
+                "name": str(ch.get("name", "")).strip(),
+                "country": (
+                    "UK"
+                    if str(ch.get("country", "")).strip().upper() == "GB"
+                    else str(ch.get("country", "")).strip().upper()
+                ),
+            }
+            for ch in (extracted or [])
+            if str(ch.get("name", "")).strip()
+        ]
+        return clean_list if clean_list else fallback_channels
+    except Exception as e:
+        print(f"   Aviso leyendo .liveOtherStations en {event_url}: {e}")
+        return fallback_channels
+
+
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
-    """Inicia sesión en sport-tv-guide.live y extrae TODOS los eventos de Mis Ligas y Mis Equipos."""
+    """Inicia sesión en sport-tv-guide.live y extrae los eventos con canales de .liveOtherStations."""
     username = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
     password = os.environ.get("SPORT_TV_GUIDE_PASS") or ""
 
@@ -211,6 +310,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     today_date = datetime.now(spain_tz).date()
     events: list[dict] = []
     seen: set[tuple[str, str, str, str]] = set()
+    stations_cache: dict[str, list[dict]] = {}
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -450,7 +550,6 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         deporte_dom = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(item.get("deporteDom", ""))).strip()
                         raw_event_href = str(item.get("eventHref", "")).strip()
                         event_url = urljoin("https://sport-tv-guide.live", raw_event_href) if raw_event_href else section_url
-                        canales = item.get("canales") or []
 
                         ev_date = today_date
                         hora = ""
@@ -475,8 +574,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         if not hora:
                             hora = _parse_sport_tv_time(raw_hora)
 
-                        valid_canales = [c for c in canales if str(c.get("name", "")).strip()]
-                        if not hora or not evento_raw or not valid_canales:
+                        if not hora or not evento_raw:
                             continue
 
                         if not iso_dt_match and not item.get("startAtUtc"):
@@ -500,6 +598,32 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                                 ev_date = next_month.replace(day=d_num)
                                     except ValueError:
                                         ev_date = today_date
+
+                        fallback_canales = [
+                            {
+                                "name": str(c.get("name", "")).strip(),
+                                "country": (
+                                    "UK"
+                                    if str(c.get("country", "")).strip().upper() == "GB"
+                                    else str(c.get("country", "")).strip().upper()
+                                ),
+                            }
+                            for c in (item.get("canales") or [])
+                            if str(c.get("name", "")).strip()
+                        ]
+
+                        if event_url and "/event/" in event_url:
+                            if event_url not in stations_cache:
+                                stations_cache[event_url] = _extract_channels_from_live_other_stations(
+                                    page, event_url, fallback_canales
+                                )
+                            canales = stations_cache[event_url]
+                        else:
+                            canales = fallback_canales
+
+                        valid_canales = [c for c in canales if str(c.get("name", "")).strip()]
+                        if not valid_canales:
+                            continue
 
                         final_sport, final_icon = _infer_sport_icon_from_label(deporte_dom, section_icon)
                         final_comp = normalize_competition_label(competicion_raw)
@@ -762,7 +886,6 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                         if has_explicit_past_marker:
                             return today_date - timedelta(days=1), extracted_t
 
-                        # 1. Priorizar fecha explícita visible en el texto de la tarjeta (ej. "29/11 13:00" o "29/11/2026")
                         dm_match = re.search(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](20\d{2}))?\b", card_text)
                         if dm_match:
                             try:
@@ -774,7 +897,6 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             except ValueError:
                                 pass
 
-                        # 2. Fecha textual explícita en la tarjeta (ej. "29 nov" / "nov 29")
                         txt_date_match = re.search(
                             r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\b|\b([a-z]{3,10})\s+(\d{1,2})\b",
                             text_norm
@@ -793,13 +915,11 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                                 except ValueError:
                                     pass
 
-                        # 3. Marcadores explícitos de hoy / mañana en el texto de la tarjeta
                         if _has_whole_word(text_norm, ["hoy", "today"]):
                             return today_date, extracted_t
                         if _has_whole_word(text_norm, ["manana", "tomorrow"]):
                             return today_date + timedelta(days=1), extracted_t
 
-                        # 4. Fecha ISO en texto de la tarjeta o atributos temporales específicos
                         iso_text_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", card_text)
                         if iso_text_match:
                             try:
@@ -842,6 +962,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                                 pass
 
                         return today_date, extracted_t
+
                     for item in valid_candidates:
                         href = item.get("href", "")
                         if not href:
