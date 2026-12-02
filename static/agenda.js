@@ -63,7 +63,7 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['dazn laliga', 'DAZN La Liga HD'],
   ['dazn eleven 1', 'DAZN 1 FHD PT'],
   ['dazn eleven 2', 'DAZN 2 FHD PT'],
-  ['dazn eleven 3', 'DAZN 3 HD PT'],
+  ['dazn eleven 3', 'DAZN 3 FHD PT'],
   ['dazn eleven 4', 'DAZN 4 FHD PT'],
   ['dazn eleven 5', 'DAZN 5 FHD PT'],
   ['dazn eleven 6', 'DAZN 6 FHD PT'],
@@ -71,6 +71,7 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['espn deportes', 'ESPN Deportes US'],
   ['max sport 3', 'Max Sport 3 FHD BG'],
   ['nova sport', 'Nova Sport HD BG'],
+  ['polsat sport premium 1', 'Polsat Sport Premium 1 FHD PL'],
   ['sport tv+', 'Sport TV+ PT'],
   ['sport tv 1', 'Sport TV 1 FHD PT'],
   ['sport tv 2', 'Sport TV 2 FHD PT'],
@@ -81,6 +82,8 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['sky sports f1', 'Sky Sports F1 FHD UK'],
   ['sky sports tennis', 'Sky Sports Tennis FHD UK'],
   ['tennis channel', 'Tennis Channel HD US'],
+  ['tv3 +', 'TV3 Puls HD DK'],
+  ['tv3+', 'TV3 Puls HD DK'],
   ['v sport motor', 'V Sport Motor SE'],
   ['yes', 'YES Network US']
 ]);
@@ -469,7 +472,7 @@ async function loadChannelsCatalog() {
 function normalizeChannelName(name) {
     return String(name || '').toLowerCase()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/\b(hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de)\b/g, '')
+        .replace(/\b(hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de|pl|dk)\b/g, '')
         .replace(/[^a-z0-9]/g, '')
         .trim();
 }
@@ -494,13 +497,15 @@ function extractCountryCodeFromLabel(label) {
     if (/\b(?:bulgaria|bg)\b/.test(norm)) return 'BG';
     if (/\b(?:chipre|cy)\b/.test(norm)) return 'CY';
     if (/\b(?:dinamarca|dk)\b/.test(norm)) return 'DK';
+    if (/\b(?:polonia|poland|pl)\b/.test(norm)) return 'PL';
     if (/\b(?:suecia|se)\b/.test(norm)) return 'SE';
     return '';
 }
 
 function resolveMappedFavoriteName(channelName, countryHint = '') {
     const rawClean = cleanStr(cleanSportTvGuideChannelLabel(channelName));
-    const baseKey = rawClean.replace(/\s*[·–—-]\s*[^·–—-]+$/u, '').trim();
+    const withoutBrackets = rawClean.replace(/\s*\[[^\]]*\]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    const baseKey = withoutBrackets.replace(/\s*[·–—-]\s*[^·–—-]+$/u, '').trim();
     const countryUpper = String(
         countryHint || extractCountryCodeFromLabel(channelName) || ''
     ).toUpperCase().trim();
@@ -509,11 +514,10 @@ function resolveMappedFavoriteName(channelName, countryHint = '') {
         return countryUpper === 'DE' ? 'Sky Sport Tennis FHD DE' : 'Sky Sports Tennis FHD UK';
     }
 
-    if (AGENDA_CHANNEL_ALIASES.has(rawClean)) {
-        return AGENDA_CHANNEL_ALIASES.get(rawClean);
-    }
-    if (baseKey && AGENDA_CHANNEL_ALIASES.has(baseKey)) {
-        return AGENDA_CHANNEL_ALIASES.get(baseKey);
+    for (const candidate of [withoutBrackets, baseKey, rawClean]) {
+        if (candidate && AGENDA_CHANNEL_ALIASES.has(candidate)) {
+            return AGENDA_CHANNEL_ALIASES.get(candidate);
+        }
     }
     return null;
 }
