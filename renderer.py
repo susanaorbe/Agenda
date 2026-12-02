@@ -124,16 +124,13 @@ def _normalize_cdn_channel_signature(raw_name: str, explicit_country: str = "") 
     if not txt:
         return "", ""
 
-    # Quita corchetes tipo [Multi-Audio] y sufijos entre paréntesis
     txt = re.sub(r"\[[^\]]*\]", " ", txt)
     txt = re.sub(r"\([^)]*\)", " ", txt)
-    # Limpia puntos sueltos como en "Real Madrid TV. ES"
     txt = txt.replace(".", " ")
     txt = re.sub(r"\s+", " ", txt).strip()
 
     country = _normalize_country_code(explicit_country)
 
-    # Extrae sufijo de país si aparece al final del nombre (ej. "... FHD UK", "... HD FR", "... ES")
     tokens = txt.split(" ")
     if len(tokens) >= 2:
         last_tok_up = normalize_search_text(tokens[-1]).upper()
@@ -143,13 +140,11 @@ def _normalize_cdn_channel_signature(raw_name: str, explicit_country: str = "") 
                 country = detected_country
             tokens = tokens[:-1]
 
-    # Elimina etiquetas de calidad en cualquier posición (FHD, UHD, HD, SD, 4K)
     filtered_tokens = [
         t for t in tokens
         if normalize_search_text(t).upper() not in {"FHD", "UHD", "HD", "SD", "4K"}
     ]
     base_norm = normalize_search_text(" ".join(filtered_tokens))
-    # Compacta espacios alrededor de '+' (ej. "canal + sport" -> "canal+ sport")
     base_norm = re.sub(r"\s*\+\s*", "+", base_norm).strip()
     return base_norm, country
 
@@ -197,7 +192,6 @@ def _is_channel_online_in_catalog(
         return False
 
     if norm_country:
-        # Coincidencia exacta por nombre + país, o canal sin país asignado en channels.json (ej. "Teledeporte FHD")
         return (base_norm, norm_country) in exact_pairs or (base_norm, "") in exact_pairs
 
     return base_norm in any_country_names
@@ -208,7 +202,6 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
     today_date = datetime.now(spain_tz).date()
     fecha_act = datetime.now(spain_tz).strftime("%d/%m/%Y - %H:%M")
 
-    # Cargar channels.json antes de procesar cdnlive para filtrar canales offline o inexistentes
     embedded_channels = []
     try:
         if os.path.exists("channels.json"):
@@ -243,25 +236,6 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
 
     filtered_stg_events = []
     for stg in (sport_tv_guide_events or []):
-        valid_stg_channels = []
-        seen_valid_ch = set()
-
-        for c in (stg.get("canales") or []):
-            c_name = str(c.get("name", "")).strip()
-            c_country = str(c.get("country", "")).strip()
-            if not c_name:
-                continue
-            if not _is_channel_online_in_catalog(c_name, c_country, online_exact_pairs, online_any_country):
-                continue
-            dedup_ch_key = (c_name.lower(), _normalize_country_code(c_country))
-            if dedup_ch_key not in seen_valid_ch:
-                seen_valid_ch.add(dedup_ch_key)
-                valid_stg_channels.append({"name": c_name, "country": c_country})
-
-        # Si tras filtrar contra channels.json (online) no queda ningún canal válido, descartar el evento
-        if not valid_stg_channels:
-            continue
-
         try:
             ev_d = date.fromisoformat(str(stg.get("date_iso", "")))
         except ValueError:
@@ -275,9 +249,28 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             continue
         comp_key = str(stg.get("comp_key") or normalize_search_text(final_comp))
 
-        stg_filtered_item = dict(stg)
-        stg_filtered_item["canales"] = valid_stg_channels
-        filtered_stg_events.append(stg_filtered_item)
+        raw_stg_channels = []
+        seen_ch = set()
+        for c in (stg.get("canales") or []):
+            c_name = str(c.get("name", "")).strip()
+            c_country = str(c.get("country", "")).strip()
+            if not c_name:
+                continue
+            dedup_ch_key = (c_name.lower(), _normalize_country_code(c_country))
+            if dedup_ch_key not in seen_ch:
+                seen_ch.add(dedup_ch_key)
+                is_online = _is_channel_online_in_catalog(
+                    c_name, c_country, online_exact_pairs, online_any_country
+                )
+                raw_stg_channels.append({
+                    "name": c_name,
+                    "country": c_country,
+                    "is_online": is_online,
+                })
+
+        stg_item = dict(stg)
+        stg_item["canales"] = raw_stg_channels
+        filtered_stg_events.append(stg_item)
 
         unified_events.append({
             "date_obj": ev_d,
@@ -286,8 +279,8 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             "icono": final_icon,
             "competicion": final_comp,
             "evento": final_event,
-            "tv_list": [str(c.get("name", "")).strip() for c in valid_stg_channels],
-            "stg_channels": valid_stg_channels,
+            "tv_list": [str(c.get("name", "")).strip() for c in raw_stg_channels],
+            "stg_channels": raw_stg_channels,
             "fctv_url": "",
             "is_filtered": False,
             "is_configured": True,

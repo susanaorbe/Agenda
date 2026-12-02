@@ -323,6 +323,76 @@ def _extract_channels_from_live_other_stations(page, event_url: str, fallback_ch
         return fallback_channels
 
 
+def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_channels: list[dict]) -> list[dict]:
+    """Obtiene los canales de .liveOtherStations mediante petición HTTP en el contexto de Playwright."""
+    if not event_url or "/event/" not in event_url:
+        return fallback_channels
+
+    try:
+        resp = req_ctx.get(event_url, timeout=15000)
+        if not resp.ok:
+            return fallback_channels
+        soup = BeautifulSoup(resp.text(), "html.parser")
+        container = soup.select_one(".liveOtherStations")
+        if not container:
+            return fallback_channels
+
+        clean_list = []
+        seen_clean = set()
+
+        def _add_station(raw_name: str, raw_country: str, img_src: str = "") -> None:
+            name, country = _split_station_and_country(raw_name, raw_country)
+            if not name:
+                return
+            if not country and img_src:
+                low_src = img_src.lower()
+                for code_low, code_up in (
+                    ("tvm-station-pt-", "PT"),
+                    ("tvm-station-fr-", "FR"),
+                    ("tvm-station-uk-", "UK"),
+                    ("tvm-station-es-", "ES"),
+                    ("tvm-station-it-", "IT"),
+                    ("tvm-station-de-", "DE"),
+                    ("tvm-station-us-", "US"),
+                ):
+                    if code_low in low_src:
+                        country = code_up
+                        break
+            dedup_k = (name.lower(), country)
+            if dedup_k not in seen_clean:
+                seen_clean.add(dedup_k)
+                clean_list.append({"name": name, "country": country})
+
+        for el in container.select(".stg-station, a, li, .station-item, [title]"):
+            img = el.find("img")
+            country_el = el.select_one(".stg-station-country, .country, .flag-code")
+            img_title = (img.get("title") or "") if img else ""
+            img_alt = (img.get("alt") or "") if img else ""
+            img_src = ((img.get("data-src") or img.get("src")) or "") if img else ""
+
+            name = el.get("title") or img_title or img_alt
+            if not name and not img:
+                for c_node in el.select(".stg-station-country, .country, .flag-code"):
+                    c_node.decompose()
+                name = el.get_text(" ", strip=True)
+
+            country_text = country_el.get_text(" ", strip=True) if country_el else ""
+            _add_station(name, country_text, img_src)
+
+        if not clean_list:
+            for img in container.find_all("img"):
+                _add_station(
+                    img.get("title") or img.get("alt") or "",
+                    "",
+                    img.get("data-src") or img.get("src") or "",
+                )
+
+        return clean_list if clean_list else fallback_channels
+    except Exception as e:
+        print(f"   Aviso leyendo .liveOtherStations (request) en {event_url}: {e}")
+        return fallback_channels
+
+
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     """
     Inicia sesión en sport-tv-guide.live y extrae los eventos de las páginas configuradas
@@ -410,15 +480,23 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         pass
 
                     prev_count = 0
-                    for _ in range(5):
+                    prev_height = 0
+                    unchanged_rounds = 0
+                    for _ in range(15):
                         curr_count = page.locator("div.stg-match").count()
-                        if curr_count == prev_count and curr_count > 0:
-                            break
+                        curr_height = page.evaluate("document.documentElement.scrollHeight")
+                        if curr_count == prev_count and curr_height == prev_height and curr_count > 0:
+                            unchanged_rounds += 1
+                            if unchanged_rounds >= 2:
+                                break
+                        else:
+                            unchanged_rounds = 0
                         prev_count = curr_count
+                        prev_height = curr_height
                         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-                        page.wait_for_timeout(350)
+                        page.wait_for_timeout(1000)
                     page.evaluate("window.scrollTo(0, 0)")
-                    page.wait_for_timeout(150)
+                    page.wait_for_timeout(200)
 
                     raw_items = page.evaluate(r"""() => {
                         const out = [];
@@ -641,16 +719,17 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
 
                         if event_url and "/event/" in event_url:
                             if event_url not in stations_cache:
-                                stations_cache[event_url] = _extract_channels_from_live_other_stations(
-                                    page, event_url, fallback_canales
+                                fetched_stations = _fetch_live_other_stations_via_request(
+                                    context.request, event_url, fallback_canales
                                 )
+                                if not fetched_stations and fallback_canales:
+                                    fetched_stations = fallback_canales
+                                stations_cache[event_url] = fetched_stations
                             canales = stations_cache[event_url]
                         else:
                             canales = fallback_canales
 
                         valid_canales = [c for c in canales if str(c.get("name", "")).strip()]
-                        if not valid_canales:
-                            continue
 
                         final_sport, final_icon = _infer_sport_icon_from_label(deporte_dom, section_icon)
                         final_comp = normalize_competition_label(competicion_raw)
@@ -692,6 +771,12 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
         finally:
             context.close()
             browser.close()
+
+    by_day = {}
+    for ev in events:
+        d_key = ev.get("date_iso", "")
+        by_day[d_key] = by_day.get(d_key, 0) + 1
+    print(f"   -> Resumen sport-tv-guide.live por día: {by_day}")
 
     events.sort(key=lambda x: (x["date_iso"], x["hora"], normalize_search_text(x["evento"])))
     return events
