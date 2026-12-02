@@ -119,3 +119,129 @@ body.favorites-view .favorite-pin { display: none; }
         gap: 6px;
     }
 }
+
+/* Clases utilitarias para sustituir estilos inline repetitivos */
+.stat-val-purple { color: #a78bfa; }
+.stat-val-blue { color: #60a5fa; }
+.stat-val-amber { color: #fbbf24; }
+.stat-val-orange { color: #f97316; }
+.stat-emoji { font-size: 1.1rem; }
+
+.filter-group-row {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.filter-checkbox-list {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.search-toolbar-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.search-box-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.search-box-mb {
+    position: relative;
+    margin-bottom: 8px;
+}
+
+.search-input-field {
+    width: 100%;
+    padding: 10px 36px 10px 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-main);
+    font-size: 0.9rem;
+}
+
+.search-clear-btn {
+    display: none;
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 2px 6px;
+    line-height: 1;
+}
+
+.comp-select-filter {
+    padding: 10px 12px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-main);
+    font-size: 0.9rem;
+    max-width: 280px;
+    cursor: pointer;
+}
+
+.channels-controls-bar {
+    display: none;
+    margin-bottom: 10px;
+}
+
+.letter-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: center;
+}
+
+.is-hidden {
+    display: none;
+}
+
+.stg-panel-padded {
+    display: none;
+    padding: 14px 16px;
+}
+
+.player-dialog-title {
+    color: #38bdf8;
+    font-size: 0.95rem;
+}
+
+.player-close-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.2rem;
+    cursor: pointer;
+}
+
+.stg-event-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.stg-event-title {
+    color: #fff;
+    font-size: 0.9rem;
+}
+
+.time-badge.is-live {
+    background: #10b981;
+}
