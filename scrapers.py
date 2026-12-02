@@ -50,6 +50,25 @@ def _clean_station_name(raw_name: str) -> str:
     return cleaned
 
 
+def _split_station_and_country(raw_name: str, raw_country: str = "") -> tuple[str, str]:
+    """Separa 'Canal · País' si viene en el título y normaliza el código de país."""
+    name = _clean_station_name(raw_name)
+    country = str(raw_country or "").strip().upper()
+    if country == "GB":
+        country = "UK"
+
+    if "·" in name:
+        parts_dot = [p.strip() for p in name.split("·") if p.strip()]
+        if len(parts_dot) >= 2:
+            name = _clean_station_name(parts_dot[0])
+            if not country:
+                country = parts_dot[-1].upper()
+                if country == "GB":
+                    country = "UK"
+
+    return name, country
+
+
 def update_channels_json_from_api():
     """Consulta la API oficial de CDN Live TV y actualiza channels.json correctamente."""
     api_url = "https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free"
@@ -290,12 +309,9 @@ def _extract_channels_from_live_other_stations(page, event_url: str, fallback_ch
         clean_list = []
         seen_clean = set()
         for ch in (extracted or []):
-            clean_name = _clean_station_name(ch.get("name", ""))
+            clean_name, country = _split_station_and_country(ch.get("name", ""), ch.get("country", ""))
             if not clean_name:
                 continue
-            country = str(ch.get("country", "")).strip().upper()
-            if country == "GB":
-                country = "UK"
             dedup_k = (clean_name.lower(), country)
             if dedup_k not in seen_clean:
                 seen_clean.add(dedup_k)
@@ -308,7 +324,10 @@ def _extract_channels_from_live_other_stations(page, event_url: str, fallback_ch
 
 
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
-    """Inicia sesión en sport-tv-guide.live y extrae los eventos con canales de .liveOtherStations."""
+    """
+    Inicia sesión en sport-tv-guide.live y extrae los eventos de las páginas configuradas
+    con sus canales de .liveOtherStations (sin aplicar reglas de filtro de FUTBOLENLATV).
+    """
     username = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
     password = os.environ.get("SPORT_TV_GUIDE_PASS") or ""
 
@@ -445,9 +464,9 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                 ).replace(/\s+/g, ' ').trim();
 
                                 let dayText = '';
-                                const groupEl = el.closest('section.stg-schedule-group, [data-date], .date-group');
+                                const groupEl = el.closest('section.stg-schedule-group, [data-day], [data-date], .date-group');
                                 if (groupEl) {
-                                    const attrDate = groupEl.getAttribute('data-date') || '';
+                                    const attrDate = groupEl.getAttribute('data-day') || groupEl.getAttribute('data-date') || '';
                                     const headingEl = groupEl.querySelector('h1, h2, h3, h4, .stg-schedule-heading, .stg-group-title');
                                     const headingTxt = headingEl ? (headingEl.innerText || headingEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
                                     dayText = attrDate || (dayPattern.test(headingTxt) ? headingTxt : '');
@@ -612,12 +631,9 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         fallback_canales = []
                         seen_fb = set()
                         for c in (item.get("canales") or []):
-                            c_name = _clean_station_name(c.get("name", ""))
+                            c_name, c_country = _split_station_and_country(c.get("name", ""), c.get("country", ""))
                             if not c_name:
                                 continue
-                            c_country = str(c.get("country", "")).strip().upper()
-                            if c_country == "GB":
-                                c_country = "UK"
                             fb_k = (c_name.lower(), c_country)
                             if fb_k not in seen_fb:
                                 seen_fb.add(fb_k)
@@ -1210,8 +1226,6 @@ def fetch_and_parse_agenda() -> list[dict]:
             sport, icon, competition, is_favorite, is_configured, custom_event, comp_key = get_sport_and_competition(
                 blob, tournament, tv_blob, text_lines
             )
-
-            is_movistar_plus_channel = any(normalize_search_text(ch) in {"movistar plus+", "movistar plus", "movistar+"} for ch in channels)
 
             if not sport:
                 continue

@@ -3,6 +3,7 @@ from datetime import date, datetime
 from html import escape
 import json
 import os
+import re
 
 from config import (
     contains_previo_or_previa,
@@ -12,7 +13,6 @@ from config import (
 )
 from rules import (
     event_similarity_key,
-    is_event_allowed_by_futbolenlatv_rules,
     normalize_competition_label,
 )
 
@@ -21,16 +21,212 @@ TEMPLATE_PATH = os.path.join(BASE_DIR, "templates", "agenda.html")
 CSS_PATH = os.path.join(BASE_DIR, "static", "agenda.css")
 JS_PATH = os.path.join(BASE_DIR, "static", "agenda.js")
 
+_COUNTRY_ALIASES = {
+    "GB": "UK",
+    "UK": "UK",
+    "ES": "ES",
+    "SPAIN": "ES",
+    "ESPANA": "ES",
+    "FR": "FR",
+    "FRANCE": "FR",
+    "FRANCIA": "FR",
+    "DE": "DE",
+    "GERMANY": "DE",
+    "ALEMANIA": "DE",
+    "PT": "PT",
+    "PORTUGAL": "PT",
+    "IT": "IT",
+    "ITALY": "IT",
+    "ITALIA": "IT",
+    "US": "US",
+    "USA": "US",
+    "NL": "NL",
+    "NETHERLANDS": "NL",
+    "HOLANDA": "NL",
+    "PL": "PL",
+    "POLAND": "PL",
+    "POLONIA": "PL",
+    "TR": "TR",
+    "TURKEY": "TR",
+    "TURQUIA": "TR",
+    "RO": "RO",
+    "ROMANIA": "RO",
+    "RUMANIA": "RO",
+    "BG": "BG",
+    "BULGARIA": "BG",
+    "GR": "GR",
+    "GREECE": "GR",
+    "GRECIA": "GR",
+    "CY": "CY",
+    "CYPRUS": "CY",
+    "CHIPRE": "CY",
+    "IL": "IL",
+    "ISRAEL": "IL",
+    "AU": "AU",
+    "AUSTRALIA": "AU",
+    "NZ": "NZ",
+    "CA": "CA",
+    "CANADA": "CA",
+    "MX": "MX",
+    "MEXICO": "MX",
+    "BR": "BR",
+    "BRAZIL": "BR",
+    "BRASIL": "BR",
+    "ARG": "ARG",
+    "AR": "ARG",
+    "ARGENTINA": "ARG",
+    "UY": "UY",
+    "URUGUAY": "UY",
+    "AT": "AT",
+    "AUSTRIA": "AT",
+    "SE": "SE",
+    "SWEDEN": "SE",
+    "SUECIA": "SE",
+    "DK": "DK",
+    "DENMARK": "DK",
+    "DINAMARCA": "DK",
+    "FI": "FI",
+    "FINLAND": "FI",
+    "FINLANDIA": "FI",
+    "RU": "RU",
+    "RUSSIA": "RU",
+    "RUSIA": "RU",
+    "KSA": "KSA",
+    "SA": "KSA",
+    "LAM": "LAM",
+    "BE": "BE",
+    "BELGIUM": "BE",
+    "BELGICA": "BE",
+}
+
+_KNOWN_COUNTRY_SUFFIXES = set(_COUNTRY_ALIASES.values()) | {"GB", "AR", "SA"}
+
 
 def _read_text_file(path: str) -> str:
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
 
 
+def _normalize_country_code(raw_country: str) -> str:
+    norm = normalize_search_text(raw_country).upper()
+    if not norm:
+        return ""
+    return _COUNTRY_ALIASES.get(norm, norm)
+
+
+def _normalize_cdn_channel_signature(raw_name: str, explicit_country: str = "") -> tuple[str, str]:
+    """
+    Normaliza el nombre de un canal de cdnlive o sport-tv-guide eliminando etiquetas
+    de calidad (FHD/UHD/HD/SD) y separando el código de país final si existe.
+    Devuelve (base_name_normalized, country_code).
+    """
+    txt = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(raw_name or "")).strip()
+    if not txt:
+        return "", ""
+
+    # Quita corchetes tipo [Multi-Audio] y sufijos entre paréntesis
+    txt = re.sub(r"\[[^\]]*\]", " ", txt)
+    txt = re.sub(r"\([^)]*\)", " ", txt)
+    # Limpia puntos sueltos como en "Real Madrid TV. ES"
+    txt = txt.replace(".", " ")
+    txt = re.sub(r"\s+", " ", txt).strip()
+
+    country = _normalize_country_code(explicit_country)
+
+    # Extrae sufijo de país si aparece al final del nombre (ej. "... FHD UK", "... HD FR", "... ES")
+    tokens = txt.split(" ")
+    if len(tokens) >= 2:
+        last_tok_up = normalize_search_text(tokens[-1]).upper()
+        if last_tok_up in _KNOWN_COUNTRY_SUFFIXES:
+            detected_country = _normalize_country_code(last_tok_up)
+            if not country:
+                country = detected_country
+            tokens = tokens[:-1]
+
+    # Elimina etiquetas de calidad en cualquier posición (FHD, UHD, HD, SD, 4K)
+    filtered_tokens = [
+        t for t in tokens
+        if normalize_search_text(t).upper() not in {"FHD", "UHD", "HD", "SD", "4K"}
+    ]
+    base_norm = normalize_search_text(" ".join(filtered_tokens))
+    # Compacta espacios alrededor de '+' (ej. "canal + sport" -> "canal+ sport")
+    base_norm = re.sub(r"\s*\+\s*", "+", base_norm).strip()
+    return base_norm, country
+
+
+def _build_online_channels_index(channels_list: list[dict]) -> tuple[set[tuple[str, str]], set[str]]:
+    """
+    Construye dos conjuntos a partir de los canales con status == 'online' en channels.json:
+    - exact_pairs: {(base_norm, country_code)}
+    - any_country_names: {base_norm}
+    """
+    exact_pairs: set[tuple[str, str]] = set()
+    any_country_names: set[str] = set()
+
+    for ch in (channels_list or []):
+        if not isinstance(ch, dict):
+            continue
+        status = str(ch.get("status") or "").strip().lower()
+        if status != "online":
+            continue
+
+        raw_name = str(ch.get("name") or "").strip()
+        raw_code = str(ch.get("code") or "").strip()
+        if not raw_name:
+            continue
+
+        base_norm, country = _normalize_cdn_channel_signature(raw_name, raw_code)
+        if not base_norm:
+            continue
+
+        exact_pairs.add((base_norm, country))
+        any_country_names.add(base_norm)
+
+    return exact_pairs, any_country_names
+
+
+def _is_channel_online_in_catalog(
+    ch_name: str,
+    ch_country: str,
+    exact_pairs: set[tuple[str, str]],
+    any_country_names: set[str],
+) -> bool:
+    """Verifica si un canal de sport-tv-guide.live existe y está online en channels.json."""
+    base_norm, norm_country = _normalize_cdn_channel_signature(ch_name, ch_country)
+    if not base_norm:
+        return False
+
+    if norm_country:
+        # Coincidencia exacta por nombre + país, o canal sin país asignado en channels.json (ej. "Teledeporte FHD")
+        return (base_norm, norm_country) in exact_pairs or (base_norm, "") in exact_pairs
+
+    return base_norm in any_country_names
+
+
 def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
     spain_tz = get_spain_timezone()
     today_date = datetime.now(spain_tz).date()
     fecha_act = datetime.now(spain_tz).strftime("%d/%m/%Y - %H:%M")
+
+    # Cargar channels.json antes de procesar cdnlive para filtrar canales offline o inexistentes
+    embedded_channels = []
+    try:
+        if os.path.exists("channels.json"):
+            with open("channels.json", "r", encoding="utf-8") as f:
+                raw_ch = json.load(f)
+            if isinstance(raw_ch, list):
+                embedded_channels = raw_ch
+            elif isinstance(raw_ch, dict):
+                embedded_channels = (
+                    raw_ch.get("channels")
+                    or raw_ch.get("data", {}).get("channels")
+                    or raw_ch.get("data")
+                    or []
+                )
+    except Exception:
+        embedded_channels = []
+
+    online_exact_pairs, online_any_country = _build_online_channels_index(embedded_channels)
 
     unified_events = []
     for ev in (futbolenlatv_events or []):
@@ -45,10 +241,27 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             ev_copy["is_filtered"] = False
         unified_events.append(ev_copy)
 
+    filtered_stg_events = []
     for stg in (sport_tv_guide_events or []):
-        valid_stg_channels = [c for c in (stg.get("canales") or []) if str(c.get("name", "")).strip()]
+        valid_stg_channels = []
+        seen_valid_ch = set()
+
+        for c in (stg.get("canales") or []):
+            c_name = str(c.get("name", "")).strip()
+            c_country = str(c.get("country", "")).strip()
+            if not c_name:
+                continue
+            if not _is_channel_online_in_catalog(c_name, c_country, online_exact_pairs, online_any_country):
+                continue
+            dedup_ch_key = (c_name.lower(), _normalize_country_code(c_country))
+            if dedup_ch_key not in seen_valid_ch:
+                seen_valid_ch.add(dedup_ch_key)
+                valid_stg_channels.append({"name": c_name, "country": c_country})
+
+        # Si tras filtrar contra channels.json (online) no queda ningún canal válido, descartar el evento
         if not valid_stg_channels:
             continue
+
         try:
             ev_d = date.fromisoformat(str(stg.get("date_iso", "")))
         except ValueError:
@@ -61,6 +274,10 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
         if not final_event:
             continue
         comp_key = str(stg.get("comp_key") or normalize_search_text(final_comp))
+
+        stg_filtered_item = dict(stg)
+        stg_filtered_item["canales"] = valid_stg_channels
+        filtered_stg_events.append(stg_filtered_item)
 
         unified_events.append({
             "date_obj": ev_d,
@@ -190,26 +407,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             )
 
     futbolenlatv_rows_html = "".join(rows_list)
-    filtered_stg_events = list(sport_tv_guide_events or [])
     safe_stg_json = json.dumps(filtered_stg_events, ensure_ascii=False).replace("</", "<\\/")
-
-    embedded_channels = []
-    try:
-        if os.path.exists("channels.json"):
-            with open("channels.json", "r", encoding="utf-8") as f:
-                raw_ch = json.load(f)
-            if isinstance(raw_ch, list):
-                embedded_channels = raw_ch
-            elif isinstance(raw_ch, dict):
-                embedded_channels = (
-                    raw_ch.get("channels")
-                    or raw_ch.get("data", {}).get("channels")
-                    or raw_ch.get("data")
-                    or []
-                )
-    except Exception:
-        embedded_channels = []
-
     safe_channels_json = json.dumps(embedded_channels, ensure_ascii=False).replace("</", "<\\/")
 
     html_template = _read_text_file(TEMPLATE_PATH)
