@@ -69,87 +69,6 @@ def _split_station_and_country(raw_name: str, raw_country: str = "") -> tuple[st
     return name, country
 
 
-FCTV_DOMAIN_CACHE_PATH = "fctv_domain_cache.json"
-
-SOURCE_HEALTH: dict[str, dict] = {
-    "channels_api": {"raw_items": 0, "parsed_items": 0, "warnings": []},
-    "fctv33": {"raw_items": 0, "parsed_items": 0, "warnings": []},
-    "futbolenlatv": {"raw_items": 0, "parsed_items": 0, "warnings": []},
-    "sport_tv_guide": {"raw_items": 0, "parsed_items": 0, "warnings": []},
-}
-
-
-def _record_source_health(
-    source_key: str,
-    raw_items: int | None = None,
-    parsed_items: int | None = None,
-    warning: str | None = None,
-) -> None:
-    """Registra métricas y avisos de integridad de scraping por fuente."""
-    entry = SOURCE_HEALTH.setdefault(
-        source_key, {"raw_items": 0, "parsed_items": 0, "warnings": []}
-    )
-    if raw_items is not None:
-        entry["raw_items"] = raw_items
-    if parsed_items is not None:
-        entry["parsed_items"] = parsed_items
-    if warning and warning not in entry["warnings"]:
-        entry["warnings"].append(warning)
-        print(f"AVISO [{source_key}]: {warning}")
-
-
-def get_sources_health() -> dict[str, dict]:
-    """Devuelve una copia del estado de salud de todas las fuentes raspadas."""
-    return {
-        k: {
-            "raw_items": v.get("raw_items", 0),
-            "parsed_items": v.get("parsed_items", 0),
-            "warnings": list(v.get("warnings", [])),
-        }
-        for k, v in SOURCE_HEALTH.items()
-    }
-
-
-def _normalize_fctv_domain(raw_value: str) -> str | None:
-    """Normaliza una URL o dominio de FCTV33 devolviendo el host válido o None."""
-    val = str(raw_value or "").strip()
-    if not val:
-        return None
-    if "://" not in val:
-        val = f"https://{val}"
-    parsed = urlparse(val)
-    domain = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
-    if parsed.scheme not in ("http", "https") or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
-        return None
-    if "taplink.cc" in domain or "taplink.at" in domain:
-        return None
-    return domain
-
-
-def _load_cached_fctv_domain() -> str | None:
-    """Recupera el último dominio válido de FCTV33 guardado en caché local."""
-    try:
-        if os.path.exists(FCTV_DOMAIN_CACHE_PATH):
-            with open(FCTV_DOMAIN_CACHE_PATH, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            return _normalize_fctv_domain((data or {}).get("domain", ""))
-    except Exception:
-        pass
-    return None
-
-
-def _save_cached_fctv_domain(domain: str) -> None:
-    """Guarda el último dominio válido de FCTV33 en caché local."""
-    clean_dom = _normalize_fctv_domain(domain)
-    if not clean_dom:
-        return
-    try:
-        with open(FCTV_DOMAIN_CACHE_PATH, "w", encoding="utf-8") as f:
-            json.dump({"domain": clean_dom}, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
-
-
 def update_channels_json_from_api():
     """Consulta la API oficial de CDN Live TV y actualiza channels.json correctamente."""
     api_url = "https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free"
@@ -158,70 +77,20 @@ def update_channels_json_from_api():
             response = session.get(api_url, headers=REQUEST_HEADERS, timeout=10)
             if response.status_code == 200:
                 data = response.json()
-                channels_list = (
-                    data if isinstance(data, list)
-                    else (data.get("channels") if isinstance(data, dict) else [])
-                )
-                if not isinstance(channels_list, list) or len(channels_list) == 0:
-                    _record_source_health(
-                        "channels_api",
-                        raw_items=0,
-                        parsed_items=0,
-                        warning="La API de canales respondió HTTP 200 pero sin lista válida de canales.",
-                    )
-                    return
                 with open("channels.json", "w", encoding="utf-8") as f:
                     json.dump(data, f, ensure_ascii=False, indent=2)
-                _record_source_health(
-                    "channels_api",
-                    raw_items=len(channels_list),
-                    parsed_items=len(channels_list),
-                )
-                print(f"Catálogo de canales actualizado desde la API correctamente ({len(channels_list)} canales).")
-            else:
-                _record_source_health(
-                    "channels_api",
-                    warning=f"API de canales devolvió HTTP {response.status_code}; se mantiene channels.json local.",
-                )
+                print("Catálogo de canales actualizado desde la API correctamente.")
     except Exception as e:
-        _record_source_health(
-            "channels_api",
-            warning=f"No se pudo actualizar channels.json desde la API ({e}). Usando versión local.",
-        )
+        print(f"Aviso: No se pudo actualizar channels.json desde la API ({e}). Usando versión local.")
 
 
 def get_dynamic_domain() -> str | None:
-    """Devuelve el dominio activo de FCTV33 (override env, Taplink o caché local)."""
-    override_raw = (os.environ.get("FCTV33_DOMAIN_OVERRIDE") or "").strip()
-    if override_raw:
-        override_dom = _normalize_fctv_domain(override_raw)
-        if override_dom:
-            print(f"   -> Usando dominio FCTV configurado por entorno: {override_dom}")
-            return override_dom
-        _record_source_health(
-            "fctv33",
-            warning=f"FCTV33_DOMAIN_OVERRIDE inválido ({override_raw}); se intentará Taplink.",
-        )
-
-    def _fallback_to_cache(reason: str) -> str | None:
-        cached_dom = _load_cached_fctv_domain()
-        if cached_dom:
-            _record_source_health(
-                "fctv33",
-                warning=f"{reason} Se usa dominio en caché: {cached_dom}.",
-            )
-            return cached_dom
-        _record_source_health(
-            "fctv33",
-            warning=f"{reason} Sin dominio en caché; FCTV33 se omitirá.",
-        )
-        return None
-
+    """Devuelve el dominio activo de FCTV33 leyendo el botón LINK de Taplink."""
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=True,
-                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
             )
             context = browser.new_context(
                 user_agent=(
@@ -229,7 +98,7 @@ def get_dynamic_domain() -> str | None:
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/122.0.0.0 Safari/537.36"
                 ),
-                timezone_id="Europe/Madrid",
+                timezone_id="Europe/Madrid"
             )
             page = context.new_page()
             link_href = None
@@ -249,11 +118,18 @@ def get_dynamic_domain() -> str | None:
                 browser.close()
 
         if not link_href:
-            return _fallback_to_cache("No se encontró el botón LINK en Taplink.")
+            print("Aviso: No se encontró el botón LINK en Taplink. FCTV33 se omitirá.")
+            return None
 
-        domain = _normalize_fctv_domain(urljoin(TAPLINK_URL, link_href))
-        if not domain:
-            return _fallback_to_cache(f"El botón LINK de Taplink apunta a un destino inválido ({link_href}).")
+        parsed = urlparse(urljoin(TAPLINK_URL, link_href))
+        domain = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
+
+        if parsed.scheme not in ("http", "https") or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
+            print(f"Aviso: El botón LINK de Taplink apunta a un destino inválido ({link_href}). FCTV33 se omitirá.")
+            return None
+        if "taplink.cc" in domain or "taplink.at" in domain:
+            print("Aviso: El botón LINK de Taplink sigue apuntando a Taplink. FCTV33 se omitirá.")
+            return None
 
         with create_http_session() as session:
             resp = session.get(
@@ -263,13 +139,14 @@ def get_dynamic_domain() -> str | None:
                 allow_redirects=True,
             )
             if resp.status_code >= 500:
-                return _fallback_to_cache(f"El dominio activo {domain} no responde (HTTP {resp.status_code}).")
+                print(f"Aviso: El dominio activo {domain} no responde (HTTP {resp.status_code}). FCTV33 se omitirá.")
+                return None
 
-        _save_cached_fctv_domain(domain)
         print(f"   -> Dominio FCTV activo validado desde Taplink: {domain}")
         return domain
     except Exception as e:
-        return _fallback_to_cache(f"Error resolviendo dominio activo desde Taplink ({e}).")
+        print(f"Aviso: No se pudo obtener el dominio activo desde Taplink ({e}). FCTV33 se omitirá.")
+        return None
 
 
 def dismiss_consent_banner(page) -> None:
@@ -348,26 +225,102 @@ def _infer_sport_icon_from_label(sport_label: str, fallback_icon: str = "🏅") 
     return (clean_lbl.upper() if clean_lbl else "DEPORTE"), fallback_icon
 
 
-def _build_station_entry(raw_name: str, raw_country: str, img_src: str = "") -> dict | None:
-    """Normaliza una emisora y su país para devolver un dict listo o None si está vacía."""
-    name, country = _split_station_and_country(raw_name, raw_country)
-    if not name:
-        return None
-    if not country and img_src:
-        low_src = img_src.lower()
-        for code_low, code_up in (
-            ("tvm-station-pt-", "PT"),
-            ("tvm-station-fr-", "FR"),
-            ("tvm-station-uk-", "UK"),
-            ("tvm-station-es-", "ES"),
-            ("tvm-station-it-", "IT"),
-            ("tvm-station-de-", "DE"),
-            ("tvm-station-us-", "US"),
-        ):
-            if code_low in low_src:
-                country = code_up
-                break
-    return {"name": name, "country": country}
+def _extract_channels_from_live_other_stations(page, event_url: str, fallback_channels: list[dict]) -> list[dict]:
+    """Abre la URL del evento y extrae los canales de .liveOtherStations."""
+    if not event_url or "/event/" not in event_url:
+        return fallback_channels
+
+    try:
+        page.goto(event_url, timeout=20000, wait_until="domcontentloaded")
+        page.wait_for_timeout(500)
+        dismiss_consent_banner(page)
+        try:
+            page.wait_for_selector(".liveOtherStations", timeout=3500)
+        except Exception:
+            pass
+
+        extracted = page.evaluate(r"""() => {
+            const container = document.querySelector('.liveOtherStations');
+            if (!container) return [];
+
+            const results = [];
+            const seen = new Set();
+
+            const addChannel = (rawName, rawCountry, imgSrc = '') => {
+                const name = String(rawName || '').replace(/\s+/g, ' ').trim();
+                if (!name) return;
+
+                let country = String(rawCountry || '').replace(/\s+/g, ' ').trim().toUpperCase();
+                if (country === 'GB') country = 'UK';
+
+                if (!country && imgSrc) {
+                    const lowSrc = imgSrc.toLowerCase();
+                    if (lowSrc.includes('tvm-station-pt-')) country = 'PT';
+                    else if (lowSrc.includes('tvm-station-fr-')) country = 'FR';
+                    else if (lowSrc.includes('tvm-station-uk-')) country = 'UK';
+                    else if (lowSrc.includes('tvm-station-es-')) country = 'ES';
+                    else if (lowSrc.includes('tvm-station-it-')) country = 'IT';
+                    else if (lowSrc.includes('tvm-station-de-')) country = 'DE';
+                    else if (lowSrc.includes('tvm-station-us-')) country = 'US';
+                }
+
+                const key = name.toLowerCase() + '|' + country;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    results.push({ name, country });
+                }
+            };
+
+            const items = container.querySelectorAll('.stg-station, a, li, .station-item, [title]');
+            for (const el of items) {
+                const img = el.querySelector('img');
+                const countryEl = el.querySelector('.stg-station-country, .country, .flag-code');
+                const titleAttr = el.getAttribute('title') || '';
+                const imgTitle = img ? (img.getAttribute('title') || '') : '';
+                const imgAlt = img ? (img.getAttribute('alt') || '') : '';
+                const imgSrc = img ? (img.getAttribute('data-src') || img.getAttribute('src') || '') : '';
+
+                let name = titleAttr || imgTitle || imgAlt;
+                if (!name && !img) {
+                    const clone = el.cloneNode(true);
+                    if (countryEl) {
+                        for (const cNode of clone.querySelectorAll('.stg-station-country, .country, .flag-code')) {
+                            cNode.remove();
+                        }
+                    }
+                    name = (clone.innerText || clone.textContent || '').trim();
+                }
+
+                const countryText = countryEl ? (countryEl.innerText || countryEl.textContent || '') : '';
+                addChannel(name, countryText, imgSrc);
+            }
+
+            if (results.length === 0) {
+                for (const img of container.querySelectorAll('img')) {
+                    const name = img.getAttribute('title') || img.getAttribute('alt') || '';
+                    const src = img.getAttribute('data-src') || img.getAttribute('src') || '';
+                    addChannel(name, '', src);
+                }
+            }
+
+            return results;
+        }""")
+
+        clean_list = []
+        seen_clean = set()
+        for ch in (extracted or []):
+            clean_name, country = _split_station_and_country(ch.get("name", ""), ch.get("country", ""))
+            if not clean_name:
+                continue
+            dedup_k = (clean_name.lower(), country)
+            if dedup_k not in seen_clean:
+                seen_clean.add(dedup_k)
+                clean_list.append({"name": clean_name, "country": country})
+
+        return clean_list if clean_list else fallback_channels
+    except Exception as e:
+        print(f"   Aviso leyendo .liveOtherStations en {event_url}: {e}")
+        return fallback_channels
 
 
 def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_channels: list[dict]) -> list[dict]:
@@ -388,13 +341,27 @@ def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_cha
         seen_clean = set()
 
         def _add_station(raw_name: str, raw_country: str, img_src: str = "") -> None:
-            entry = _build_station_entry(raw_name, raw_country, img_src)
-            if not entry:
+            name, country = _split_station_and_country(raw_name, raw_country)
+            if not name:
                 return
-            dedup_k = (entry["name"].lower(), entry["country"])
+            if not country and img_src:
+                low_src = img_src.lower()
+                for code_low, code_up in (
+                    ("tvm-station-pt-", "PT"),
+                    ("tvm-station-fr-", "FR"),
+                    ("tvm-station-uk-", "UK"),
+                    ("tvm-station-es-", "ES"),
+                    ("tvm-station-it-", "IT"),
+                    ("tvm-station-de-", "DE"),
+                    ("tvm-station-us-", "US"),
+                ):
+                    if code_low in low_src:
+                        country = code_up
+                        break
+            dedup_k = (name.lower(), country)
             if dedup_k not in seen_clean:
                 seen_clean.add(dedup_k)
-                clean_list.append(entry)
+                clean_list.append({"name": name, "country": country})
 
         for el in container.select(".stg-station, a, li, .station-item, [title]"):
             img = el.find("img")
@@ -435,10 +402,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     password = os.environ.get("SPORT_TV_GUIDE_PASS") or ""
 
     if not username or not password:
-        _record_source_health(
-            "sport_tv_guide",
-            warning="SPORT_TV_GUIDE_USER o SPORT_TV_GUIDE_PASS no están definidas; fuente omitida.",
-        )
+        print("Aviso: SPORT_TV_GUIDE_USER o SPORT_TV_GUIDE_PASS no están definidas. Se omite sport-tv-guide.live.")
         return []
 
     spain_tz = get_spain_timezone()
@@ -450,11 +414,11 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
         )
         context = browser.new_context(
             user_agent=REQUEST_HEADERS["User-Agent"],
-            timezone_id="Europe/Madrid",
+            timezone_id="Europe/Madrid"
         )
         page = context.new_page()
 
@@ -474,10 +438,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
             pass_input = login_form.locator("input[type='password']").first
 
             if user_input.count() == 0 or pass_input.count() == 0:
-                _record_source_health(
-                    "sport_tv_guide",
-                    warning="No se localizaron los campos de usuario o contraseña en el formulario de login.",
-                )
+                print("Aviso: No se localizaron los campos de usuario o contraseña en el formulario.")
                 return []
 
             user_input.fill(username)
@@ -502,15 +463,9 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
             page.wait_for_timeout(1500)
             dismiss_consent_banner(page)
 
-            still_on_login = (
-                "/user/login" in page.url
-                and page.locator("form input[type='password']").count() > 0
-            )
+            still_on_login = "/user/login" in page.url and page.locator("form input[type='password']").count() > 0
             if still_on_login:
-                _record_source_health(
-                    "sport_tv_guide",
-                    warning="No se completó el inicio de sesión en sport-tv-guide.live.",
-                )
+                print("Aviso: No se completó el inicio de sesión en sport-tv-guide.live.")
                 return []
 
             for section_key, (section_label, section_icon, section_url) in SPORT_TV_GUIDE_FAVORITE_PAGES.items():
@@ -780,12 +735,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         final_comp = normalize_competition_label(competicion_raw)
                         final_event = evento_raw.upper()
 
-                        dedup_key = (
-                            ev_date.isoformat(),
-                            hora,
-                            normalize_search_text(final_comp),
-                            normalize_search_text(final_event),
-                        )
+                        dedup_key = (ev_date.isoformat(), hora, normalize_search_text(final_comp), normalize_search_text(final_event))
                         if dedup_key in seen:
                             continue
                         seen.add(dedup_key)
@@ -829,16 +779,6 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     print(f"   -> Resumen sport-tv-guide.live por día: {by_day}")
 
     events.sort(key=lambda x: (x["date_iso"], x["hora"], normalize_search_text(x["evento"])))
-    _record_source_health(
-        "sport_tv_guide",
-        raw_items=len(events),
-        parsed_items=len(events),
-        warning=(
-            "sport-tv-guide.live devolvió 0 eventos tras iniciar sesión (posible cambio de selectores .stg-match)."
-            if not events
-            else None
-        ),
-    )
     return events
 
 
@@ -869,7 +809,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         "football": [],
         "basketball": [],
         "tennis": [],
-        "motorsport": [],
+        "motorsport": []
     }
     base_url = f"https://{domain}"
     target_url = f"{base_url}/es?ptst=1"
@@ -882,7 +822,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         forbidden_filenames = {
             "football.html", "basketball.html", "tennis.html", "motorsport.html",
             "motor.html", "motorsports.html", "futbol.html", "baloncesto.html",
-            "tenis.html", "live.html", "others.html", "index.html", "",
+            "tenis.html", "live.html", "others.html", "index.html", ""
         }
         filename = path.split("/")[-1]
         if filename in forbidden_filenames or path in {"/", "/es", "/es/"}:
@@ -902,7 +842,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         sport_tokens = (
             "football", "basketball", "tennis", "motorsport", "motor",
             "futbol", "baloncesto", "tenis", "euroleague", "euroliga",
-            "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp",
+            "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp"
         )
         return any(tok in p_low for tok in sport_tokens)
 
@@ -911,11 +851,11 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
         )
         context = browser.new_context(
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-            timezone_id="Europe/Madrid",
+            timezone_id="Europe/Madrid"
         )
         page = context.new_page()
 
@@ -949,7 +889,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
             priority_cats = [
                 "es/basketball.html", "es/basketball", "basketball.html", "basketball",
                 "es/football.html", "es/football", "es/tennis.html", "es/tennis",
-                "es/motorsport.html", "es/motorsport",
+                "es/motorsport.html", "es/motorsport"
             ]
             ordered_cats = []
             for pc in priority_cats:
@@ -1041,7 +981,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                     month_map = {
                         "ene": 1, "jan": 1, "feb": 2, "mar": 3, "abr": 4, "apr": 4,
                         "may": 5, "jun": 6, "jul": 7, "ago": 8, "aug": 8,
-                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12,
+                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12
                     }
 
                     def parse_fctv_datetime(item_dict: dict) -> tuple[date | None, str]:
@@ -1071,7 +1011,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
 
                         txt_date_match = re.search(
                             r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\b|\b([a-z]{3,10})\s+(\d{1,2})\b",
-                            text_norm,
+                            text_norm
                         )
                         if txt_date_match:
                             if txt_date_match.group(1) and txt_date_match.group(2):
@@ -1268,7 +1208,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             "is_filtered": bool(is_fav),
                             "is_configured": True,
                             "comp_key": comp_key,
-                            "source": "fctv33",
+                            "source": "fctv33"
                         })
                 except Exception as e:
                     print(f"   Aviso escaneando categoría {cat}: {e}")
@@ -1278,17 +1218,6 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         finally:
             browser.close()
 
-    total_fctv = sum(len(v) for v in fctv_events_by_sport.values())
-    _record_source_health(
-        "fctv33",
-        raw_items=total_fctv,
-        parsed_items=total_fctv,
-        warning=(
-            f"FCTV33 ({domain}) devolvió 0 eventos relevantes (posible cambio de estructura HTML)."
-            if total_fctv == 0
-            else None
-        ),
-    )
     return fctv_events_by_sport
 
 
@@ -1375,7 +1304,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                     "is_filtered": bool(is_fav),
                     "is_configured": True,
                     "comp_key": "motor",
-                    "source": "futbolenlatv",
+                    "source": "futbolenlatv"
                 })
                 continue
 
@@ -1422,22 +1351,11 @@ def fetch_and_parse_agenda() -> list[dict]:
                 "is_filtered": bool(is_favorite),
                 "is_configured": is_configured,
                 "comp_key": comp_key,
-                "source": "futbolenlatv",
+                "source": "futbolenlatv"
             })
 
     except Exception as e:
         print(f"Error cargando la agenda general: {e}")
 
     futbolenlatv_results.sort(key=event_similarity_key)
-    fltv_count = sum(1 for ev in futbolenlatv_results if ev.get("source") == "futbolenlatv")
-    _record_source_health(
-        "futbolenlatv",
-        raw_items=len(elements) if "elements" in locals() else 0,
-        parsed_items=fltv_count,
-        warning=(
-            "futbolenlatv.es devolvió 0 eventos permitidos (posible cambio de estructura del widget)."
-            if fltv_count == 0
-            else None
-        ),
-    )
     return futbolenlatv_results
