@@ -69,8 +69,6 @@ def _split_station_and_country(raw_name: str, raw_country: str = "") -> tuple[st
     return name, country
 
 
-
-
 FCTV_DOMAIN_CACHE_PATH = "fctv_domain_cache.json"
 
 SOURCE_HEALTH: dict[str, dict] = {
@@ -151,6 +149,7 @@ def _save_cached_fctv_domain(domain: str) -> None:
     except Exception:
         pass
 
+
 def update_channels_json_from_api():
     """Consulta la API oficial de CDN Live TV y actualiza channels.json correctamente."""
     api_url = "https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free"
@@ -222,7 +221,7 @@ def get_dynamic_domain() -> str | None:
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=True,
-                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
             )
             context = browser.new_context(
                 user_agent=(
@@ -230,7 +229,7 @@ def get_dynamic_domain() -> str | None:
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/122.0.0.0 Safari/537.36"
                 ),
-                timezone_id="Europe/Madrid"
+                timezone_id="Europe/Madrid",
             )
             page = context.new_page()
             link_href = None
@@ -451,11 +450,11 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
         )
         context = browser.new_context(
             user_agent=REQUEST_HEADERS["User-Agent"],
-            timezone_id="Europe/Madrid"
+            timezone_id="Europe/Madrid",
         )
         page = context.new_page()
 
@@ -475,7 +474,10 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
             pass_input = login_form.locator("input[type='password']").first
 
             if user_input.count() == 0 or pass_input.count() == 0:
-                _record_source_health("sport_tv_guide", warning="No se localizaron los campos de usuario o contraseña en el formulario de login.")
+                _record_source_health(
+                    "sport_tv_guide",
+                    warning="No se localizaron los campos de usuario o contraseña en el formulario de login.",
+                )
                 return []
 
             user_input.fill(username)
@@ -500,9 +502,15 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
             page.wait_for_timeout(1500)
             dismiss_consent_banner(page)
 
-            still_on_login = "/user/login" in page.url and page.locator("form input[type='password']").count() > 0
+            still_on_login = (
+                "/user/login" in page.url
+                and page.locator("form input[type='password']").count() > 0
+            )
             if still_on_login:
-                _record_source_health("sport_tv_guide", warning="No se completó el inicio de sesión en sport-tv-guide.live.")
+                _record_source_health(
+                    "sport_tv_guide",
+                    warning="No se completó el inicio de sesión en sport-tv-guide.live.",
+                )
                 return []
 
             for section_key, (section_label, section_icon, section_url) in SPORT_TV_GUIDE_FAVORITE_PAGES.items():
@@ -772,7 +780,12 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         final_comp = normalize_competition_label(competicion_raw)
                         final_event = evento_raw.upper()
 
-                        dedup_key = (ev_date.isoformat(), hora, normalize_search_text(final_comp), normalize_search_text(final_event))
+                        dedup_key = (
+                            ev_date.isoformat(),
+                            hora,
+                            normalize_search_text(final_comp),
+                            normalize_search_text(final_event),
+                        )
                         if dedup_key in seen:
                             continue
                         seen.add(dedup_key)
@@ -856,7 +869,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         "football": [],
         "basketball": [],
         "tennis": [],
-        "motorsport": []
+        "motorsport": [],
     }
     base_url = f"https://{domain}"
     target_url = f"{base_url}/es?ptst=1"
@@ -869,7 +882,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         forbidden_filenames = {
             "football.html", "basketball.html", "tennis.html", "motorsport.html",
             "motor.html", "motorsports.html", "futbol.html", "baloncesto.html",
-            "tenis.html", "live.html", "others.html", "index.html", ""
+            "tenis.html", "live.html", "others.html", "index.html", "",
         }
         filename = path.split("/")[-1]
         if filename in forbidden_filenames or path in {"/", "/es", "/es/"}:
@@ -889,7 +902,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         sport_tokens = (
             "football", "basketball", "tennis", "motorsport", "motor",
             "futbol", "baloncesto", "tenis", "euroleague", "euroliga",
-            "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp"
+            "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp",
         )
         return any(tok in p_low for tok in sport_tokens)
 
@@ -898,11 +911,11 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
         )
         context = browser.new_context(
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-            timezone_id="Europe/Madrid"
+            timezone_id="Europe/Madrid",
         )
         page = context.new_page()
 
@@ -936,7 +949,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
             priority_cats = [
                 "es/basketball.html", "es/basketball", "basketball.html", "basketball",
                 "es/football.html", "es/football", "es/tennis.html", "es/tennis",
-                "es/motorsport.html", "es/motorsport"
+                "es/motorsport.html", "es/motorsport",
             ]
             ordered_cats = []
             for pc in priority_cats:
@@ -1028,7 +1041,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                     month_map = {
                         "ene": 1, "jan": 1, "feb": 2, "mar": 3, "abr": 4, "apr": 4,
                         "may": 5, "jun": 6, "jul": 7, "ago": 8, "aug": 8,
-                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12
+                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12,
                     }
 
                     def parse_fctv_datetime(item_dict: dict) -> tuple[date | None, str]:
@@ -1058,7 +1071,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
 
                         txt_date_match = re.search(
                             r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\b|\b([a-z]{3,10})\s+(\d{1,2})\b",
-                            text_norm
+                            text_norm,
                         )
                         if txt_date_match:
                             if txt_date_match.group(1) and txt_date_match.group(2):
@@ -1255,7 +1268,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             "is_filtered": bool(is_fav),
                             "is_configured": True,
                             "comp_key": comp_key,
-                            "source": "fctv33"
+                            "source": "fctv33",
                         })
                 except Exception as e:
                     print(f"   Aviso escaneando categoría {cat}: {e}")
@@ -1362,7 +1375,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                     "is_filtered": bool(is_fav),
                     "is_configured": True,
                     "comp_key": "motor",
-                    "source": "futbolenlatv"
+                    "source": "futbolenlatv",
                 })
                 continue
 
@@ -1409,7 +1422,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                 "is_filtered": bool(is_favorite),
                 "is_configured": is_configured,
                 "comp_key": comp_key,
-                "source": "futbolenlatv"
+                "source": "futbolenlatv",
             })
 
     except Exception as e:
