@@ -13,7 +13,7 @@
 <div class="container">
     <div class="sticky-panel" id="stickyPanel">
     <header>
-        <div><h1>{HEADER_EXTERNAL_LINK_HTML} Agenda Deportiva</h1></div>
+        <div><h1><a href="https://daddylive.pk/" target="_blank" class="icon-link" title="Abrir DaddyLive HD">⚡</a> Agenda Deportiva</h1></div>
         <div class="header-controls">
             <button class="nav-tab-btn active" id="btn-view-futbolenlatv" onclick="switchView('futbolenlatv')">EVENTOS</button>
             <button class="nav-tab-btn" id="btn-view-channels" onclick="switchView('channels')">CANALES</button>
@@ -28,30 +28,30 @@
     <div id="futbolenlatv-controls">
         <div class="stats-grid">
             <div class="stat-card active-card" id="card-favoritos" onclick="setFilter('favoritos')">
-                <div><div class="lbl">Favoritos</div><div class="val stat-val-purple">0</div></div><div class="stat-emoji">📌</div>
+                <div><div class="lbl">Favoritos</div><div class="val" style="color:#a78bfa">0</div></div><div style="font-size:1.1rem">📌</div>
             </div>
             <div class="stat-card" id="card-madrugada" onclick="setFilter('madrugada')">
-                <div><div class="lbl">00:00 - 06:59</div><div class="val stat-val-blue">0</div></div><div class="stat-emoji">💤</div>
+                <div><div class="lbl">00:00 - 06:59</div><div class="val" style="color:#60a5fa">0</div></div><div style="font-size:1.1rem">💤</div>
             </div>
             <div class="stat-card" id="card-manana" onclick="setFilter('manana')">
-                <div><div class="lbl">07:00 - 12:59</div><div class="val stat-val-amber">0</div></div><div class="stat-emoji">☀️</div>
+                <div><div class="lbl">07:00 - 12:59</div><div class="val" style="color:#fbbf24">0</div></div><div style="font-size:1.1rem">☀️</div>
             </div>
             <div class="stat-card" id="card-tarde" onclick="setFilter('tarde')">
-                <div><div class="lbl">13:00 - 20:29</div><div class="val stat-val-orange">0</div></div><div class="stat-emoji">🌇</div>
+                <div><div class="lbl">13:00 - 20:29</div><div class="val" style="color:#f97316">0</div></div><div style="font-size:1.1rem">🌇</div>
             </div>
             <div class="stat-card" id="card-noche" onclick="setFilter('noche')">
-                <div><div class="lbl">20:30 - 23:59</div><div class="val stat-val-purple">0</div></div><div class="stat-emoji">🌙</div>
+                <div><div class="lbl">20:30 - 23:59</div><div class="val" style="color:#a78bfa">0</div></div><div style="font-size:1.1rem">🌙</div>
             </div>
             <div class="stat-card" id="card-proximamente" onclick="setFilter('proximamente')">
-                <div><div class="lbl">Próximamente</div><div class="val">0</div></div><div class="stat-emoji">📅</div>
+                <div><div class="lbl">Próximamente</div><div class="val">0</div></div><div style="font-size:1.1rem">📅</div>
             </div>
         </div>
 
         <div class="comp-filter-panel">
             <div class="comp-filter-header">
-                <div class="filter-group-row">
+                <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
                     <span>⚙️ Deportes</span>
-                    <div class="comp-checkboxes filter-checkbox-list">
+                    <div class="comp-checkboxes" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
                         <label><input type="checkbox" class="comp-chk" id="chk-futbol" value="futbol" checked onchange="handleSportChange('futbol')"> ⚽ FÚTBOL</label>
                         <label><input type="checkbox" class="comp-chk" id="chk-baloncesto" value="baloncesto" checked onchange="handleSportChange('baloncesto')"> 🏀 BALONCESTO</label>
                         <label><input type="checkbox" class="comp-chk" id="chk-tenis" value="tenis" checked onchange="handleSportChange('tenis')"> 🎾 TENIS</label>
@@ -59,8 +59,8 @@
                         <label><input type="checkbox" class="comp-chk" id="chk-todos" value="todos" checked onchange="handleSportChange('todos')"> TODOS</label>
                     </div>
                 </div>
-                <div class="filter-group-row">
-                    <div class="comp-checkboxes filter-checkbox-list">
+                <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+                    <div class="comp-checkboxes" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
                         <label><input type="checkbox" class="source-chk" id="chk-futbolenlatv" value="futbolenlatv" checked onchange="handleSourceChange('futbolenlatv')"> FUTBOLENLATV</label>
                         <label><input type="checkbox" class="source-chk" id="chk-fctv33" value="fctv33" checked onchange="handleSourceChange('fctv33')"> FCTV33</label>
                         <label><input type="checkbox" class="source-chk" id="chk-cdnlive" value="cdnlive" checked onchange="handleSourceChange('cdnlive')"> SPORT TV GUIDE</label>
@@ -69,23 +69,23 @@
             </div>
         </div>
 
-        <div class="search-wrapper search-toolbar-row">
-            <div class="search-box-wrap">
-                <input type="text" id="agendaSearch" class="search-input-field" placeholder="Buscar por hora, evento o canal..." oninput="toggleClearBtn('agendaSearch', 'clearAgendaSearch'); applyFilters()">
-                <button type="button" id="clearAgendaSearch" class="search-clear-btn" onclick="clearSearchInput('agendaSearch', 'clearAgendaSearch', applyFilters)" title="Borrar búsqueda">✕</button>
+        <div class="search-wrapper" style="display: flex; gap: 8px; align-items: center; margin-bottom: 12px;">
+            <div style="position: relative; flex: 1; min-width: 0;">
+                <input type="text" id="agendaSearch" placeholder="Buscar por hora, evento o canal..." oninput="toggleClearBtn('agendaSearch', 'clearAgendaSearch'); applyFilters()" style="width: 100%; padding: 10px 36px 10px 14px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-main); font-size: 0.9rem;">
+                <button type="button" id="clearAgendaSearch" onclick="clearSearchInput('agendaSearch', 'clearAgendaSearch', applyFilters)" title="Borrar búsqueda" style="display: none; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); font-size: 1rem; font-weight: 700; cursor: pointer; padding: 2px 6px; line-height: 1;">✕</button>
             </div>
-            <select id="agendaCompetitionFilter" class="comp-select-filter" onchange="applyFilters()" aria-label="Filtrar por competición">
+            <select id="agendaCompetitionFilter" onchange="applyFilters()" aria-label="Filtrar por competición" style="padding: 10px 12px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-main); font-size: 0.9rem; max-width: 280px; cursor: pointer;">
                 <option value="">Todas las competiciones</option>
             </select>
         </div>
     </div>
 
-    <div id="channels-controls" class="channels-controls-bar">
-        <div class="search-wrapper search-box-mb">
-            <input type="text" id="channelSearch" class="search-input-field" placeholder="Buscar canal..." oninput="toggleClearBtn('channelSearch', 'clearChannelSearch'); filterChannels()">
-            <button type="button" id="clearChannelSearch" class="search-clear-btn" onclick="clearSearchInput('channelSearch', 'clearChannelSearch', filterChannels)" title="Borrar búsqueda">✕</button>
+    <div id="channels-controls" style="display: none; margin-bottom: 10px;">
+        <div class="search-wrapper" style="position: relative; margin-bottom: 8px;">
+            <input type="text" id="channelSearch" placeholder="Buscar canal..." oninput="toggleClearBtn('channelSearch', 'clearChannelSearch'); filterChannels()" style="width: 100%; padding: 10px 36px 10px 14px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-main); font-size: 0.9rem;">
+            <button type="button" id="clearChannelSearch" onclick="clearSearchInput('channelSearch', 'clearChannelSearch', filterChannels)" title="Borrar búsqueda" style="display: none; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); font-size: 1rem; font-weight: 700; cursor: pointer; padding: 2px 6px; line-height: 1;">✕</button>
         </div>
-        <div class="letter-filter-bar">
+        <div style="display: flex; flex-wrap: wrap; gap: 4px; justify-content: center;">
             <button class="letter-btn active" data-mode="FAVORITOS" onclick="filterChannelsByLetter('FAVORITOS')">⭐ Favoritos</button>
             <button class="letter-btn" data-mode="Todos" onclick="filterChannelsByLetter('Todos')">Todos</button>
             <button class="letter-btn" data-mode="#" onclick="filterChannelsByLetter('#')">#</button>
@@ -125,8 +125,8 @@
         </div>
     </div>
 
-    <div class="table-card is-hidden" id="channels-view-container">
-        <div id="sportTvGuideEventsPanel" class="stg-panel-padded"></div>
+    <div class="table-card" id="channels-view-container" style="display: none;">
+        <div id="sportTvGuideEventsPanel" style="display: none; padding: 14px 16px;"></div>
         <div id="channelsGrid" class="channels-grid">
             <div class="empty-state">Cargando canales...</div>
         </div>
@@ -135,8 +135,8 @@
 
 <dialog id="player-dialog">
     <div class="player-head">
-        <strong id="player-title" class="player-dialog-title">Reproductor</strong>
-        <button onclick="closePlayerModal()" class="player-close-btn">✕</button>
+        <strong id="player-title" style="color: #38bdf8; font-size: 0.95rem;">Reproductor</strong>
+        <button onclick="closePlayerModal()" style="background: none; border: none; color: var(--text-muted); font-size: 1.2rem; cursor: pointer;">✕</button>
     </div>
     <div class="player-body" id="player-content"></div>
 </dialog>
