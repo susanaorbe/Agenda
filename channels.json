@@ -30,7 +30,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=See%20HD%20DK&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -78,7 +78,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=TV3%20Puls%20HD%20DK&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -126,7 +126,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Das%20Erste%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -150,7 +150,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=V%20Sport%20Extra%20HD%20FI&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -166,7 +166,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%20Bundesliga%203%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -214,7 +214,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%20Bundesliga%209%20HD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -342,7 +342,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%20Golf%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -638,7 +638,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=ITV%204%20FHD%20UK&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -678,7 +678,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=DAZN%201%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -686,7 +686,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=DAZN%202%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1110,7 +1110,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Texas%20Rangers&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1118,7 +1118,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Tampa%20Bay%20Rays&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1126,7 +1126,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20St.%20Louis%20Cardinals&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1134,7 +1134,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Seattle%20Mariners&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1150,7 +1150,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20San%20Diego%20Padres&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1174,7 +1174,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20New%20York%20Yankees&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1206,7 +1206,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Houston%20Astros&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1230,7 +1230,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Colorado%20Rockies&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1246,7 +1246,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Chicago%20White%20Sox&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1262,7 +1262,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Baltimore%20Orioles&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1278,7 +1278,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Chicago%20Cubs&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1374,7 +1374,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Philadelphia%20Phillies&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1382,7 +1382,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=MLB%20%7C%20Cincinnati%20Reds&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1398,7 +1398,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Stan%20Sport%20AU%20Event%202&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1406,7 +1406,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Stan%20Sport%20AU%20Event%203&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1454,7 +1454,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=VIP%20beIN%20SPORTS%205%20FHD&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1462,7 +1462,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=VIP%20beIN%20SPORTS%206%20FHD&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1470,7 +1470,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=VIP%20beIN%20SPORTS%207%20FHD&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1486,7 +1486,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=VIP%20beIN%20SPORTS%209%20FHD&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1510,7 +1510,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Starz%20Play%20Sports%201%20FHD&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1526,7 +1526,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Abu%20Dhabi%20Sports%201%20FHD&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1542,7 +1542,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Match%20Football%202%20RU&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1598,7 +1598,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=RDS%20CA&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -1646,7 +1646,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Real%20Madrid%20TV.%20ES&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -1662,7 +1662,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Movistar%20Golf%20FHD&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -1710,7 +1710,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=DAZN%20La%20Liga%202%20HD&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -1838,7 +1838,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Polsat%20News%20FHD%20PL&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -1846,7 +1846,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Polsat%20Sport%203%20FHD%20PL&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -1894,7 +1894,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=beIN%20SPORTS%201%20FHD%20TR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -1902,7 +1902,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=beIN%20SPORTS%202%20FHD%20TR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -1926,7 +1926,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=TRT%20Spor%20FHD%20TR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -1934,7 +1934,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=TRT%201%20FHD%20TR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2014,7 +2014,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Ziggo%20Sport%202%20FHD%20NL&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -2054,7 +2054,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sport%20TV%201%20FHD%20PT&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -2070,7 +2070,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sport%20TV%203%20HD%20PT&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -2246,7 +2246,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Digi%20Sport%204%20FHD%20RO&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2502,7 +2502,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=ESPN%20Brasil%20HD%20BR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2510,7 +2510,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Premiere%202%20HD%20BR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2534,7 +2534,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Premiere%205%20HD%20BR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2582,7 +2582,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=TYC%20Sports%20FHD%20ARG&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2622,7 +2622,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Canal%205%20HD%20MX&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -2630,7 +2630,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Telemundo%20FHD%20MX&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2702,7 +2702,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=FOX%20Sports%20507%20HD%20AU&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -2750,7 +2750,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Stan%20Sport%209%20FHD%20AU&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -2878,7 +2878,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%207%20NZ&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2958,7 +2958,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Eurosport%202%20FHD%20BG&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -2966,7 +2966,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Max%20Sport%201%20FHD%20BG&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -3006,7 +3006,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Nova%20Sport%20HD%20BG&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -3014,7 +3014,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Ring%20HD%20BG&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -3030,7 +3030,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Cosmote%20Sport%204%20HD%20GR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
@@ -3222,7 +3222,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sport%205%20Live%20HD%20IL&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -3230,7 +3230,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sport%205%2B%20Stars%20HD%20IL&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -3238,7 +3238,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sport%205%2B%20HD%20IL&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     }
   ]
