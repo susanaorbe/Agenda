@@ -102,29 +102,6 @@ _COUNTRY_ALIASES = {
 _KNOWN_COUNTRY_SUFFIXES = set(_COUNTRY_ALIASES.values()) | {"GB", "AR", "SA"}
 
 
-def _build_header_external_link_html() -> str:
-    """Construye el enlace externo de cabecera de forma configurable."""
-    disabled = os.getenv("DISABLE_EXTERNAL_STREAM_LINK", "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
-    if disabled:
-        return "⚡"
-
-    portal_url = os.getenv("EXTERNAL_STREAM_PORTAL_URL", "https://daddylive.pk/").strip()
-    portal_title = os.getenv("EXTERNAL_STREAM_PORTAL_LABEL", "Abrir DaddyLive HD").strip() or "Abrir DaddyLive HD"
-    if not portal_url:
-        return "⚡"
-
-    safe_url = escape(portal_url, quote=True)
-    safe_title = escape(portal_title, quote=True)
-    return (
-        f'<a href="{safe_url}" target="_blank" rel="noopener noreferrer nofollow" '
-        f'class="icon-link" title="{safe_title}">⚡</a>'
-    )
-
-
 def _read_text_file(path: str) -> str:
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
@@ -378,7 +355,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             safe_search = escape(search_text, quote=True)
 
             if ev["hora"] == "LIVE":
-                safe_time = '<span class="time-badge is-live">LIVE</span>'
+                safe_time = '<span class="time-badge" style="background:#10b981;">LIVE</span>'
                 event_timestamp = int(datetime.now(spain_tz).timestamp() * 1000)
             else:
                 try:
@@ -414,29 +391,20 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
 
             rows_list.append(
                 f'<div class="stg-event-card" data-date="{safe_date_str}" data-ts="{safe_timestamp}" data-time="{escape(str(ev["hora"]))}" data-slot="{safe_slot}" data-sport="{safe_sport_key}" data-source="{safe_source}" data-comp-key="{safe_comp_key}" data-filtered="{is_filtered_str}" data-configured="{is_configured_str}" data-search="{safe_search}">'
-                f'<div class="stg-event-header">'
+                f'<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">'
                 f'{date_badge_html}'
                 f'{safe_time}'
                 f'<span class="sport-tag">{safe_icon} {safe_sport}</span>'
                 f'{comp_html}'
-                f'<strong class="stg-event-title">{safe_event}</strong>'
+                f'<strong class="stg-event-title" style="color: #fff; font-size: 0.9rem;">{safe_event}</strong>'
                 f'</div>'
                 f'<div class="stg-channels-row">{tv_badges}</div>'
                 f'</div>'
             )
 
     futbolenlatv_rows_html = "".join(rows_list)
-    compact_channels = [
-        {
-            "name": str(ch.get("name", "")).strip(),
-            "url": str(ch.get("url", "")).strip(),
-            **({"country": str(ch.get("country", "")).strip()} if ch.get("country") else {}),
-        }
-        for ch in embedded_channels
-        if isinstance(ch, dict) and str(ch.get("name", "")).strip()
-    ]
-    safe_stg_json = json.dumps(filtered_stg_events, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    safe_channels_json = json.dumps(compact_channels, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    safe_stg_json = json.dumps(filtered_stg_events, ensure_ascii=False).replace("</", "<\\/")
+    safe_channels_json = json.dumps(embedded_channels, ensure_ascii=False).replace("</", "<\\/")
 
     html_template = _read_text_file(TEMPLATE_PATH)
     agenda_css = _read_text_file(CSS_PATH)
@@ -444,7 +412,6 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
 
     html = html_template.replace("{AGENDA_CSS}", agenda_css)
     html = html.replace("{AGENDA_JS}", agenda_js)
-    html = html.replace("{HEADER_EXTERNAL_LINK_HTML}", _build_header_external_link_html())
     html = html.replace("{FECHA_ACT}", fecha_act)
     html = html.replace("{MADRUGADA_CNT}", str(slot_counts["madrugada"]))
     html = html.replace("{MANANA_CNT}", str(slot_counts["manana"]))
