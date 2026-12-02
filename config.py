@@ -32,6 +32,16 @@ SPORT_TV_GUIDE_FAVORITE_PAGES = {
     "mis_ligas": ("MIS LIGAS", "🏆", SPORT_TV_GUIDE_MY_LEAGUES_URL),
     "mis_equipos": ("MIS EQUIPOS", "⭐", SPORT_TV_GUIDE_MY_TEAMS_URL),
     "mis_favoritos": ("MIS FAVORITOS", "⭐", SPORT_TV_GUIDE_MY_FAVORITES_URL),
+    "stg_liga_bundesliga": ("BUNDESLIGA", "⚽", "https://sport-tv-guide.live/es/live/my-leagues?favorite=Bundesliga"),
+    "stg_liga_champions_league": ("CHAMPIONS LEAGUE", "⚽", "https://sport-tv-guide.live/es/live/my-leagues?favorite=Champions+League"),
+    "stg_liga_laliga_ea_sports": ("LALIGA EA SPORTS", "⚽", "https://sport-tv-guide.live/es/live/my-leagues?favorite=La+Liga+EA+Sports"),
+    "stg_liga_ligue_1": ("LIGUE 1", "⚽", "https://sport-tv-guide.live/es/live/my-leagues?favorite=Ligue+1"),
+    "stg_liga_premier_league": ("PREMIER LEAGUE", "⚽", "https://sport-tv-guide.live/es/live/my-leagues?favorite=Premier+League"),
+    "stg_liga_primeira_liga": ("PRIMEIRA LIGA", "⚽", "https://sport-tv-guide.live/es/live/my-leagues?favorite=Primeira+Liga"),
+    "stg_liga_serie_a": ("SERIE A", "⚽", "https://sport-tv-guide.live/es/live/my-leagues?favorite=Serie+A"),
+    "stg_liga_acb": ("ACB", "🏀", "https://sport-tv-guide.live/es/live/my-leagues?favorite=ACB"),
+    "stg_liga_euroleague": ("EUROLEAGUE", "🏀", "https://sport-tv-guide.live/es/live/my-leagues?favorite=Euroleague"),
+    "stg_liga_nba": ("NBA", "🏀", "https://sport-tv-guide.live/es/live/my-leagues?favorite=NBA"),
 }
 
 _NORMALIZE_TRANSLATION = str.maketrans({
