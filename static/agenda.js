@@ -583,6 +583,13 @@ function linkAgendaChannelsToCdn() {
         const displayLabel = catalogCh?.name || mappedName || rawName;
 
         btn.textContent = '▶ ' + displayLabel;
+        if (!playerUrl) {
+            btn.title = 'Sin URL válida en channels.json';
+            btn.classList.add('channel-no-url');
+        } else {
+            btn.removeAttribute('title');
+            btn.classList.remove('channel-no-url');
+        }
         btn.onclick = (e) => {
             e.preventDefault();
             openPlayerModal(displayLabel, playerUrl || '');
@@ -845,7 +852,6 @@ function applyFilters() {
         if (!table) return;
         const trs = Array.from(table.getElementsByClassName('stg-event-card')).filter(tr => tr.id !== 'dynamicEmptyState');
 
-        // Tarjetas que coinciden con la pestaña activa, fuentes, deportes y texto de búsqueda
         const baseMatchingCards = [];
         for (const tr of trs) {
             const rowSlot = cleanStr(tr.getAttribute('data-slot'));
@@ -873,7 +879,6 @@ function applyFilters() {
             }
         }
 
-        // Poblamos el desplegable con todas las competiciones del listado actual en orden alfabético
         syncCompetitionDropdown(baseMatchingCards);
         const activeCompFilter = cleanStr(document.getElementById('agendaCompetitionFilter')?.value || '');
 
