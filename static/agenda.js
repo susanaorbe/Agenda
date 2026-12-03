@@ -2,6 +2,7 @@ const TODAY_DATE_STR = "{TODAY_DATE_STR}";
 const SPORT_TV_GUIDE_FAV_EVENTS = {SPORT_TV_GUIDE_EVENTS_JSON};
 const EMBEDDED_CHANNELS = {EMBEDDED_CHANNELS_JSON};
 let currentFilter = getCurrentTimeSlotFilter();
+
 function getCurrentTimeSlotFilter() {
     try {
         const now = new Date();
@@ -597,19 +598,6 @@ function linkAgendaChannelsToCdn() {
     });
 
     document.querySelectorAll('#futbolenlatvTable .stg-event-card').forEach(row => {
-        const channelsRow = row.querySelector('.stg-channels-row');
-        if (channelsRow) {
-            const buttons = Array.from(channelsRow.querySelectorAll('.stg-cdn-channel'));
-            if (buttons.length > 1) {
-                buttons.sort((a, b) => {
-                    const aNoUrl = a.classList.contains('channel-no-url') ? 1 : 0;
-                    const bNoUrl = b.classList.contains('channel-no-url') ? 1 : 0;
-                    return aNoUrl - bNoUrl;
-                });
-                buttons.forEach(btn => channelsRow.appendChild(btn));
-            }
-        }
-
         const source = row.getAttribute('data-source');
         if (source === 'futbolenlatv') {
             row.querySelectorAll('.tv-badge').forEach(badge => {
@@ -796,8 +784,8 @@ function scrollToTargetEvent(forceScroll = false) {
 }
 
 window.addEventListener('load', async () => {
-    const chkCdn = document.getElementById('chk-cdnlive');
-    if (chkCdn) chkCdn.checked = true;
+    const chkStg = document.getElementById('chk-sporttvguide');
+    if (chkStg) chkStg.checked = true;
     await initApp();
     highlightPreviousEvents();
     setInterval(highlightPreviousEvents, 60000);
