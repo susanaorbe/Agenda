@@ -2,7 +2,6 @@ const TODAY_DATE_STR = "{TODAY_DATE_STR}";
 const SPORT_TV_GUIDE_FAV_EVENTS = {SPORT_TV_GUIDE_EVENTS_JSON};
 const EMBEDDED_CHANNELS = {EMBEDDED_CHANNELS_JSON};
 let currentFilter = getCurrentTimeSlotFilter();
-
 function getCurrentTimeSlotFilter() {
     try {
         const now = new Date();
@@ -64,7 +63,7 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['dazn laliga', 'DAZN La Liga HD'],
   ['dazn eleven 1', 'DAZN 1 FHD PT'],
   ['dazn eleven 2', 'DAZN 2 FHD PT'],
-  ['dazn eleven 3', 'DAZN 3 FHD PT'],
+  ['dazn eleven 3', 'DAZN 3 HD PT'],
   ['dazn eleven 4', 'DAZN 4 FHD PT'],
   ['dazn eleven 5', 'DAZN 5 FHD PT'],
   ['dazn eleven 6', 'DAZN 6 FHD PT'],
@@ -72,7 +71,6 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['espn deportes', 'ESPN Deportes US'],
   ['max sport 3', 'Max Sport 3 FHD BG'],
   ['nova sport', 'Nova Sport HD BG'],
-  ['polsat sport premium 1', 'Polsat Sport Premium 1 FHD PL'],
   ['sport tv+', 'Sport TV+ PT'],
   ['sport tv 1', 'Sport TV 1 FHD PT'],
   ['sport tv 2', 'Sport TV 2 FHD PT'],
@@ -83,8 +81,6 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['sky sports f1', 'Sky Sports F1 FHD UK'],
   ['sky sports tennis', 'Sky Sports Tennis FHD UK'],
   ['tennis channel', 'Tennis Channel HD US'],
-  ['tv3 +', 'TV3 Puls HD DK'],
-  ['tv3+', 'TV3 Puls HD DK'],
   ['v sport motor', 'V Sport Motor SE'],
   ['yes', 'YES Network US']
 ]);
@@ -133,10 +129,6 @@ function cleanStr(str) {
         .replace(/[|,;/]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
-}
-
-function normalizeSourceKey(val) {
-    return cleanStr(val).replace(/_/g, ' ');
 }
 
 function normalizeTimeQuery(rawQuery) {
@@ -326,7 +318,7 @@ function updateStatsForActiveView() {
                 const tr = trs[i];
                 if (tr.id === 'dynamicEmptyState') continue;
                 const isFiltered = tr.getAttribute('data-filtered') === 'true';
-                const source = normalizeSourceKey(tr.getAttribute('data-source'));
+                const source = cleanStr(tr.getAttribute('data-source'));
                 if (isFiltered && source === 'futbolenlatv') {
                     initialFavs++;
                 }
@@ -344,7 +336,7 @@ function updateStatsForActiveView() {
 
         const checkedSources = new Set();
         document.querySelectorAll('.source-chk:checked').forEach(chk => {
-            checkedSources.add(normalizeSourceKey(chk.value));
+            checkedSources.add(cleanStr(chk.value));
         });
 
         const checkedSports = new Set();
@@ -357,7 +349,7 @@ function updateStatsForActiveView() {
             if (tr.id === 'dynamicEmptyState') continue;
 
             const rowSlot = cleanStr(tr.getAttribute('data-slot'));
-            const source = normalizeSourceKey(tr.getAttribute('data-source'));
+            const source = cleanStr(tr.getAttribute('data-source'));
             const sport = cleanStr(tr.getAttribute('data-sport'));
             const rowDate = tr.getAttribute('data-date');
             const isToday = (rowDate === TODAY_DATE_STR);
@@ -477,7 +469,7 @@ async function loadChannelsCatalog() {
 function normalizeChannelName(name) {
     return String(name || '').toLowerCase()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/\b(hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de|pl|dk)\b/g, '')
+        .replace(/\b(hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de)\b/g, '')
         .replace(/[^a-z0-9]/g, '')
         .trim();
 }
@@ -502,15 +494,13 @@ function extractCountryCodeFromLabel(label) {
     if (/\b(?:bulgaria|bg)\b/.test(norm)) return 'BG';
     if (/\b(?:chipre|cy)\b/.test(norm)) return 'CY';
     if (/\b(?:dinamarca|dk)\b/.test(norm)) return 'DK';
-    if (/\b(?:polonia|poland|pl)\b/.test(norm)) return 'PL';
     if (/\b(?:suecia|se)\b/.test(norm)) return 'SE';
     return '';
 }
 
 function resolveMappedFavoriteName(channelName, countryHint = '') {
     const rawClean = cleanStr(cleanSportTvGuideChannelLabel(channelName));
-    const withoutBrackets = rawClean.replace(/\s*\[[^\]]*\]\s*/g, ' ').replace(/\s+/g, ' ').trim();
-    const baseKey = withoutBrackets.replace(/\s*[·–—-]\s*[^·–—-]+$/u, '').trim();
+    const baseKey = rawClean.replace(/\s*[·–—-]\s*[^·–—-]+$/u, '').trim();
     const countryUpper = String(
         countryHint || extractCountryCodeFromLabel(channelName) || ''
     ).toUpperCase().trim();
@@ -519,10 +509,11 @@ function resolveMappedFavoriteName(channelName, countryHint = '') {
         return countryUpper === 'DE' ? 'Sky Sport Tennis FHD DE' : 'Sky Sports Tennis FHD UK';
     }
 
-    for (const candidate of [withoutBrackets, baseKey, rawClean]) {
-        if (candidate && AGENDA_CHANNEL_ALIASES.has(candidate)) {
-            return AGENDA_CHANNEL_ALIASES.get(candidate);
-        }
+    if (AGENDA_CHANNEL_ALIASES.has(rawClean)) {
+        return AGENDA_CHANNEL_ALIASES.get(rawClean);
+    }
+    if (baseKey && AGENDA_CHANNEL_ALIASES.has(baseKey)) {
+        return AGENDA_CHANNEL_ALIASES.get(baseKey);
     }
     return null;
 }
@@ -588,13 +579,6 @@ function linkAgendaChannelsToCdn() {
         const displayLabel = catalogCh?.name || mappedName || rawName;
 
         btn.textContent = '▶ ' + displayLabel;
-        if (!playerUrl) {
-            btn.title = 'Sin URL válida en channels.json';
-            btn.classList.add('channel-no-url');
-        } else {
-            btn.removeAttribute('title');
-            btn.classList.remove('channel-no-url');
-        }
         btn.onclick = (e) => {
             e.preventDefault();
             openPlayerModal(displayLabel, playerUrl || '');
@@ -602,7 +586,7 @@ function linkAgendaChannelsToCdn() {
     });
 
     document.querySelectorAll('#futbolenlatvTable .stg-event-card').forEach(row => {
-        const source = normalizeSourceKey(row.getAttribute('data-source'));
+        const source = row.getAttribute('data-source');
         if (source === 'futbolenlatv') {
             row.querySelectorAll('.tv-badge').forEach(badge => {
                 badge.removeAttribute('href');
@@ -788,8 +772,8 @@ function scrollToTargetEvent(forceScroll = false) {
 }
 
 window.addEventListener('load', async () => {
-    const chkStg = document.getElementById('chk-sporttvguide');
-    if (chkStg) chkStg.checked = true;
+    const chkCdn = document.getElementById('chk-cdnlive');
+    if (chkCdn) chkCdn.checked = true;
     await initApp();
     highlightPreviousEvents();
     setInterval(highlightPreviousEvents, 60000);
@@ -845,7 +829,7 @@ function applyFilters() {
     if (currentActiveView === 'futbolenlatv') {
         const checkedSources = new Set();
         document.querySelectorAll('.source-chk:checked').forEach(chk => {
-            checkedSources.add(normalizeSourceKey(chk.value));
+            checkedSources.add(cleanStr(chk.value));
         });
 
         const checkedSports = new Set();
@@ -857,11 +841,12 @@ function applyFilters() {
         if (!table) return;
         const trs = Array.from(table.getElementsByClassName('stg-event-card')).filter(tr => tr.id !== 'dynamicEmptyState');
 
+        // Tarjetas que coinciden con la pestaña activa, fuentes, deportes y texto de búsqueda
         const baseMatchingCards = [];
         for (const tr of trs) {
             const rowSlot = cleanStr(tr.getAttribute('data-slot'));
             const isFiltered = tr.getAttribute('data-filtered') === 'true';
-            const source = normalizeSourceKey(tr.getAttribute('data-source'));
+            const source = cleanStr(tr.getAttribute('data-source'));
             const sport = cleanStr(tr.getAttribute('data-sport'));
             const rowDate = tr.getAttribute('data-date');
 
@@ -884,6 +869,7 @@ function applyFilters() {
             }
         }
 
+        // Poblamos el desplegable con todas las competiciones del listado actual en orden alfabético
         syncCompetitionDropdown(baseMatchingCards);
         const activeCompFilter = cleanStr(document.getElementById('agendaCompetitionFilter')?.value || '');
 
