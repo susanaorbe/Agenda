@@ -1,11 +1,11 @@
 from datetime import date, datetime, timedelta
 import json
+import os
 import re
 from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
-import requests
 
 from config import (
     DATE_RE,
@@ -34,7 +34,7 @@ from rules import (
 
 STG_MY_LEAGUES_URL = "https://sport-tv-guide.live/es/live/my-leagues"
 STG_MY_TEAMS_URL = "https://sport-tv-guide.live/es/live/my-teams"
-STG_FAVORITES_URL = "https://sport-tv-guide.live/es/live/favorites"
+STG_FAVORITES_URL = "https://sport-tv-guide.live/es/live/my-favorites"
 
 
 def _has_whole_word(text_norm: str, words: list[str]) -> bool:
@@ -66,7 +66,7 @@ def get_dynamic_domain() -> str | None:
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=True,
-                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
             )
             context = browser.new_context(
                 user_agent=(
@@ -74,7 +74,7 @@ def get_dynamic_domain() -> str | None:
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/122.0.0.0 Safari/537.36"
                 ),
-                timezone_id="Europe/Madrid"
+                timezone_id="Europe/Madrid",
             )
             page = context.new_page()
             link_href = None
@@ -135,15 +135,49 @@ def _format_stg_channel(raw_name: str, country_code: str = "") -> str:
     return txt
 
 
-def _extract_stg_detail_channels(session: requests.Session, event_url: str) -> list[str]:
-    """Obtiene canales principales y emisiones de la página específica del evento en sport-tv-guide.live."""
+def _login_sport_tv_guide_if_needed(page) -> None:
+    """Inicia sesión en sport-tv-guide.live si hay credenciales configuradas y formulario de acceso."""
+    user = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
+    password = (os.environ.get("SPORT_TV_GUIDE_PASS") or "").strip()
+    if not user or not password:
+        return
+
+    try:
+        user_input = page.locator(
+            'input[type="email"], input[name*="user" i], input[name*="login" i], input[name*="email" i]'
+        ).first
+        pass_input = page.locator('input[type="password"]').first
+        if user_input.count() > 0 and pass_input.count() > 0:
+            user_input.fill(user)
+            pass_input.fill(password)
+            submit_btn = page.locator(
+                'button[type="submit"], input[type="submit"], button:has-text("Iniciar"), button:has-text("Entrar"), button:has-text("Log in"), button:has-text("Sign in")'
+            ).first
+            if submit_btn.count() > 0:
+                submit_btn.click()
+            else:
+                pass_input.press("Enter")
+            page.wait_for_timeout(1500)
+            try:
+                page.wait_for_load_state("networkidle", timeout=6000)
+            except Exception:
+                pass
+    except Exception as exc:
+        print(f"Aviso en login de Sport TV Guide: {exc}")
+
+
+def _extract_stg_detail_channels_playwright(page, event_url: str) -> list[str]:
+    """Abre la URL específica del evento con Playwright y extrae canales principales y emisiones."""
     if not event_url or "/event/" not in event_url:
         return []
     try:
-        resp = session.get(event_url, headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT)
-        if resp.status_code != 200:
-            return []
-        soup = BeautifulSoup(resp.content, "html.parser")
+        page.goto(event_url, timeout=25000, wait_until="domcontentloaded")
+        try:
+            page.wait_for_selector(".stg-station, table tr", timeout=6000)
+        except Exception:
+            page.wait_for_timeout(1000)
+
+        soup = BeautifulSoup(page.content(), "html.parser")
         channels: list[str] = []
 
         for st in soup.select(".stg-station"):
@@ -171,12 +205,13 @@ def _extract_stg_detail_channels(session: requests.Session, event_url: str) -> l
                             channels.append(formatted)
 
         return channels
-    except Exception:
+    except Exception as exc:
+        print(f"Aviso leyendo ficha STG {event_url}: {exc}")
         return []
 
 
 def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list[dict]:
-    """Extrae todos los eventos de My Leagues, Mis equipos y Mis Favoritos de sport-tv-guide.live,
+    """Extrae eventos de My Leagues, Mis equipos y Mis Favoritos de sport-tv-guide.live usando Playwright,
     incluyendo los canales principales y emisiones de la URL específica de cada evento."""
     spain_tz = get_spain_timezone()
     if today_date is None:
@@ -190,142 +225,181 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
 
     merged_events: dict[tuple, dict] = {}
     detail_cache: dict[str, list[str]] = {}
+    logged_in = False
 
-    with create_http_session() as session:
-        for view_name, page_url in sources:
-            try:
-                resp = session.get(page_url, headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT)
-                if resp.status_code != 200:
-                    print(f"Aviso: No se pudo cargar {page_url} (HTTP {resp.status_code}).")
-                    continue
-            except Exception as exc:
-                print(f"Aviso: Error cargando {page_url} ({exc}).")
-                continue
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            headless=True,
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+        )
+        context = browser.new_context(
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/122.0.0.0 Safari/537.36"
+            ),
+            timezone_id="Europe/Madrid",
+        )
+        page = context.new_page()
 
-            soup = BeautifulSoup(resp.content, "html.parser")
-            for sec in soup.select("section.stg-schedule-group"):
-                sec_day_str = (sec.get("data-day") or "").strip()
-                sec_date = None
-                if sec_day_str:
+        try:
+            for view_name, page_url in sources:
+                try:
+                    page.goto(page_url, timeout=30000, wait_until="domcontentloaded")
+                    if not logged_in:
+                        _login_sport_tv_guide_if_needed(page)
+                        logged_in = True
+                        if page.url.rstrip("/") != page_url.rstrip("/"):
+                            page.goto(page_url, timeout=30000, wait_until="domcontentloaded")
+
                     try:
-                        sec_date = date.fromisoformat(sec_day_str)
-                    except ValueError:
-                        sec_date = None
+                        page.wait_for_selector("section.stg-schedule-group, div.stg-match", timeout=8000)
+                    except Exception:
+                        page.wait_for_timeout(1200)
+                except Exception as exc:
+                    print(f"Aviso: Error cargando {page_url} con Playwright ({exc}).")
+                    continue
 
-                for match_div in sec.select(":scope > div.stg-match"):
-                    time_el = match_div.select_one("time")
-                    dt_attr = (time_el.get("datetime") or "").strip() if time_el else ""
-                    raw_time_txt = time_el.get_text(" ", strip=True) if time_el else ""
+                soup = BeautifulSoup(page.content(), "html.parser")
+                raw_cards = soup.select("section.stg-schedule-group > div.stg-match") or soup.select("div.stg-match")
+                print(f"   -> STG [{view_name}] ({page.url}): {len(raw_cards)} tarjetas .stg-match detectadas")
 
-                    ev_date = sec_date
-                    hora_clean = clean_time(raw_time_txt)
-                    if dt_attr:
+                sections = soup.select("section.stg-schedule-group")
+                if not sections and raw_cards:
+                    sections = [soup]
+
+                for sec in sections:
+                    sec_day_str = (sec.get("data-day") or "").strip() if hasattr(sec, "get") else ""
+                    sec_date = None
+                    if sec_day_str:
                         try:
-                            dt_parsed = datetime.fromisoformat(dt_attr.replace("Z", "+00:00"))
-                            if dt_parsed.tzinfo is not None:
-                                dt_parsed = dt_parsed.astimezone(spain_tz)
-                            ev_date = dt_parsed.date()
-                            hora_clean = f"{dt_parsed.hour:02d}:{dt_parsed.minute:02d}"
+                            sec_date = date.fromisoformat(sec_day_str)
                         except ValueError:
-                            if not ev_date and len(dt_attr) >= 10:
-                                try:
-                                    ev_date = date.fromisoformat(dt_attr[:10])
-                                except ValueError:
-                                    pass
-                            if not hora_clean:
-                                hora_clean = clean_time(dt_attr)
+                            sec_date = None
 
-                    if not ev_date:
-                        ev_date = today_date
-                    if ev_date < today_date or not hora_clean:
-                        continue
-
-                    link_el = match_div.select_one("a.stg-match-event-link")
-                    title_raw = link_el.get_text(" ", strip=True) if link_el else ""
-                    href_raw = (link_el.get("href") or "").strip() if link_el else ""
-                    event_url = urljoin(page_url, href_raw) if href_raw else ""
-
-                    sport_el = match_div.select_one(".stg-match-sport")
-                    comp_el = match_div.select_one(".stg-match-competition")
-                    sport_raw = sport_el.get_text(" ", strip=True) if sport_el else ""
-                    comp_raw = (
-                        comp_el.get_text(" ", strip=True)
-                        if comp_el
-                        else (match_div.get("data-primary-league") or match_div.get("data-league") or "")
+                    match_nodes = (
+                        sec.select(":scope > div.stg-match")
+                        if hasattr(sec, "select") and sec is not soup
+                        else soup.select("div.stg-match")
                     )
+                    for match_div in match_nodes:
+                        time_el = match_div.select_one("time")
+                        dt_attr = (time_el.get("datetime") or "").strip() if time_el else ""
+                        raw_time_txt = time_el.get_text(" ", strip=True) if time_el else ""
 
-                    if contains_previo_or_previa(title_raw, comp_raw, sport_raw):
-                        continue
-                    if "warm up" in normalize_search_text(title_raw):
-                        continue
+                        ev_date = sec_date
+                        hora_clean = clean_time(raw_time_txt)
+                        if dt_attr:
+                            try:
+                                dt_parsed = datetime.fromisoformat(dt_attr.replace("Z", "+00:00"))
+                                if dt_parsed.tzinfo is not None:
+                                    dt_parsed = dt_parsed.astimezone(spain_tz)
+                                ev_date = dt_parsed.date()
+                                hora_clean = f"{dt_parsed.hour:02d}:{dt_parsed.minute:02d}"
+                            except ValueError:
+                                if not ev_date and len(dt_attr) >= 10:
+                                    try:
+                                        ev_date = date.fromisoformat(dt_attr[:10])
+                                    except ValueError:
+                                        pass
+                                if not hora_clean:
+                                    hora_clean = clean_time(dt_attr)
 
-                    allowed, _, final_sport, final_icon, final_comp, final_event, comp_key = (
-                        is_event_allowed_by_futbolenlatv_rules(
-                            sport_label=sport_raw,
-                            competition_label=comp_raw,
-                            event_title=title_raw,
-                            raw_lines=[sport_raw, comp_raw, title_raw],
+                        if not ev_date:
+                            ev_date = today_date
+                        if ev_date < today_date or not hora_clean:
+                            continue
+
+                        link_el = match_div.select_one("a.stg-match-event-link")
+                        title_raw = link_el.get_text(" ", strip=True) if link_el else ""
+                        href_raw = (link_el.get("href") or "").strip() if link_el else ""
+                        event_url = urljoin(page.url or page_url, href_raw) if href_raw else ""
+
+                        sport_el = match_div.select_one(".stg-match-sport")
+                        comp_el = match_div.select_one(".stg-match-competition")
+                        sport_raw = sport_el.get_text(" ", strip=True) if sport_el else ""
+                        comp_raw = (
+                            comp_el.get_text(" ", strip=True)
+                            if comp_el
+                            else (match_div.get("data-primary-league") or match_div.get("data-league") or "")
                         )
-                    )
-                    if not allowed:
-                        continue
 
-                    event_channels: list[str] = []
-                    for st in match_div.select(".stg-match-stations .stg-station"):
-                        cc_el = st.select_one(".stg-station-country")
-                        cc = cc_el.get_text(" ", strip=True) if cc_el else ""
-                        raw_title = (st.get("title") or "").strip()
-                        if not raw_title:
-                            img = st.select_one("img[alt]")
-                            raw_title = (img.get("alt") or "").strip() if img else ""
-                        formatted = _format_stg_channel(raw_title, cc)
-                        if formatted and not is_excluded_channel(formatted) and formatted not in event_channels:
-                            event_channels.append(formatted)
+                        if contains_previo_or_previa(title_raw, comp_raw, sport_raw):
+                            continue
+                        if "warm up" in normalize_search_text(title_raw):
+                            continue
 
-                    if event_url and "/event/" in event_url:
-                        if event_url not in detail_cache:
-                            detail_cache[event_url] = _extract_stg_detail_channels(session, event_url)
-                        for d_ch in detail_cache[event_url]:
-                            if d_ch not in event_channels:
-                                event_channels.append(d_ch)
+                        allowed, _, final_sport, final_icon, final_comp, final_event, comp_key = (
+                            is_event_allowed_by_futbolenlatv_rules(
+                                sport_label=sport_raw,
+                                competition_label=comp_raw,
+                                event_title=title_raw,
+                                raw_lines=[sport_raw, comp_raw, title_raw],
+                            )
+                        )
+                        if not allowed:
+                            continue
 
-                    comp_label = normalize_competition_label(final_comp)
-                    dedup_key = (
-                        ev_date.isoformat(),
-                        hora_clean,
-                        normalize_search_text(final_sport),
-                        normalize_search_text(comp_label),
-                        normalize_search_text(final_event),
-                    )
+                        event_channels: list[str] = []
+                        for st in match_div.select(".stg-match-stations .stg-station"):
+                            cc_el = st.select_one(".stg-station-country")
+                            cc = cc_el.get_text(" ", strip=True) if cc_el else ""
+                            raw_title = (st.get("title") or "").strip()
+                            if not raw_title:
+                                img = st.select_one("img[alt]")
+                                raw_title = (img.get("alt") or "").strip() if img else ""
+                            formatted = _format_stg_channel(raw_title, cc)
+                            if formatted and not is_excluded_channel(formatted) and formatted not in event_channels:
+                                event_channels.append(formatted)
 
-                    if dedup_key in merged_events:
-                        existing = merged_events[dedup_key]
-                        for ch in event_channels:
-                            if ch not in existing["tv_list"]:
-                                existing["tv_list"].append(ch)
-                        if view_name not in existing["stg_views"]:
-                            existing["stg_views"].append(view_name)
-                        if not existing.get("event_url") and event_url:
-                            existing["event_url"] = event_url
-                    else:
-                        merged_events[dedup_key] = {
-                            "date_obj": ev_date,
-                            "hora": hora_clean,
-                            "deporte": final_sport.upper(),
-                            "icono": final_icon,
-                            "competicion": comp_label,
-                            "evento": final_event.upper(),
-                            "tv_list": event_channels,
-                            "event_url": event_url,
-                            "stg_views": [view_name],
-                            "is_filtered": False,
-                            "is_configured": True,
-                            "comp_key": comp_key,
-                            "source": "sport_tv_guide",
-                        }
+                        if event_url and "/event/" in event_url:
+                            if event_url not in detail_cache:
+                                detail_cache[event_url] = _extract_stg_detail_channels_playwright(page, event_url)
+                            for d_ch in detail_cache[event_url]:
+                                if d_ch not in event_channels:
+                                    event_channels.append(d_ch)
+
+                        comp_label = normalize_competition_label(final_comp)
+                        dedup_key = (
+                            ev_date.isoformat(),
+                            hora_clean,
+                            normalize_search_text(final_sport),
+                            normalize_search_text(comp_label),
+                            normalize_search_text(final_event),
+                        )
+
+                        if dedup_key in merged_events:
+                            existing = merged_events[dedup_key]
+                            for ch in event_channels:
+                                if ch not in existing["tv_list"]:
+                                    existing["tv_list"].append(ch)
+                            if view_name not in existing["stg_views"]:
+                                existing["stg_views"].append(view_name)
+                            if not existing.get("event_url") and event_url:
+                                existing["event_url"] = event_url
+                        else:
+                            merged_events[dedup_key] = {
+                                "date_obj": ev_date,
+                                "hora": hora_clean,
+                                "deporte": final_sport.upper(),
+                                "icono": final_icon,
+                                "competicion": comp_label,
+                                "evento": final_event.upper(),
+                                "tv_list": event_channels,
+                                "event_url": event_url,
+                                "stg_views": [view_name],
+                                "is_filtered": False,
+                                "is_configured": True,
+                                "comp_key": comp_key,
+                                "source": "sport_tv_guide",
+                            }
+        finally:
+            context.close()
+            browser.close()
 
     result = list(merged_events.values())
     result.sort(key=event_similarity_key)
+    print(f"   -> Total eventos STG válidos tras filtros: {len(result)}")
     return result
 
 
@@ -356,7 +430,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         "football": [],
         "basketball": [],
         "tennis": [],
-        "motorsport": []
+        "motorsport": [],
     }
     base_url = f"https://{domain}"
     target_url = f"{base_url}/es?ptst=1"
@@ -369,7 +443,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         forbidden_filenames = {
             "football.html", "basketball.html", "tennis.html", "motorsport.html",
             "motor.html", "motorsports.html", "futbol.html", "baloncesto.html",
-            "tenis.html", "live.html", "others.html", "index.html", ""
+            "tenis.html", "live.html", "others.html", "index.html", "",
         }
         filename = path.split("/")[-1]
         if filename in forbidden_filenames or path in {"/", "/es", "/es/"}:
@@ -389,7 +463,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         sport_tokens = (
             "football", "basketball", "tennis", "motorsport", "motor",
             "futbol", "baloncesto", "tenis", "euroleague", "euroliga",
-            "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp"
+            "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp",
         )
         return any(tok in p_low for tok in sport_tokens)
 
@@ -398,11 +472,11 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
         )
         context = browser.new_context(
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-            timezone_id="Europe/Madrid"
+            timezone_id="Europe/Madrid",
         )
         page = context.new_page()
 
@@ -436,7 +510,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
             priority_cats = [
                 "es/basketball.html", "es/basketball", "basketball.html", "basketball",
                 "es/football.html", "es/football", "es/tennis.html", "es/tennis",
-                "es/motorsport.html", "es/motorsport"
+                "es/motorsport.html", "es/motorsport",
             ]
             ordered_cats = []
             for pc in priority_cats:
@@ -528,7 +602,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                     month_map = {
                         "ene": 1, "jan": 1, "feb": 2, "mar": 3, "abr": 4, "apr": 4,
                         "may": 5, "jun": 6, "jul": 7, "ago": 8, "aug": 8,
-                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12
+                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12,
                     }
 
                     def parse_fctv_datetime(item_dict: dict) -> tuple[date | None, str]:
@@ -558,7 +632,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
 
                         txt_date_match = re.search(
                             r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\b|\b([a-z]{3,10})\s+(\d{1,2})\b",
-                            text_norm
+                            text_norm,
                         )
                         if txt_date_match:
                             if txt_date_match.group(1) and txt_date_match.group(2):
@@ -755,7 +829,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             "is_filtered": bool(is_fav),
                             "is_configured": True,
                             "comp_key": comp_key,
-                            "source": "fctv33"
+                            "source": "fctv33",
                         })
                 except Exception as e:
                     print(f"   Aviso escaneando categoría {cat}: {e}")
@@ -851,7 +925,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                     "is_filtered": bool(is_fav),
                     "is_configured": True,
                     "comp_key": "motor",
-                    "source": "futbolenlatv"
+                    "source": "futbolenlatv",
                 })
                 continue
 
@@ -898,7 +972,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                 "is_filtered": bool(is_favorite),
                 "is_configured": is_configured,
                 "comp_key": comp_key,
-                "source": "futbolenlatv"
+                "source": "futbolenlatv",
             })
 
     except Exception as e:
