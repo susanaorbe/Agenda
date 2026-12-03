@@ -129,91 +129,114 @@ def _format_stg_channel(raw_name: str, country_code: str = "") -> str:
     txt = re.sub(r"\s+", " ", str(raw_name or "")).strip()
     if not txt:
         return ""
+    # Elimina sufijos de descripción de emisión tras " - Live:" o similar
+    txt = re.sub(r"\s+-\s+Live:.*$", "", txt, flags=re.IGNORECASE).strip()
     cc = re.sub(r"\s+", " ", str(country_code or "")).strip().upper()
     if cc and f"[{cc}]" not in txt.upper():
         return f"{txt} [{cc}]"
     return txt
 
 
-def _login_sport_tv_guide_if_needed(page) -> None:
-    """Inicia sesión en sport-tv-guide.live si hay credenciales configuradas y formulario de acceso."""
+def _clean_stg_card_channel_name(raw_name: str) -> str:
+    """Limpia y normaliza el nombre de un canal tal como aparece en la tarjeta del listado."""
+    txt = _format_stg_channel(raw_name)
+    if not txt:
+        return ""
+    # Unifica separadores tipo "·" o "/" o paréntesis/corchetes redundantes sin perder código de país
+    txt = re.sub(r"\s*[·/]+\s*", " ", txt)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    return txt
+
+
+def _login_sport_tv_guide_if_needed(page, target_url: str) -> None:
+    """Inicia sesión en sport-tv-guide.live si hay credenciales configuradas y formulario o botón de acceso."""
     user = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
     password = (os.environ.get("SPORT_TV_GUIDE_PASS") or "").strip()
     if not user or not password:
         return
 
     try:
+        # Si hay un botón o enlace visible para abrir login/cuenta cuando aún no hay input de contraseña
+        pass_input = page.locator('input[type="password"]').first
+        if pass_input.count() == 0:
+            login_trigger = page.locator(
+                'a[href*="login"], button:has-text("Iniciar sesión"), button:has-text("Entrar"), '
+                'button:has-text("Log in"), button:has-text("Sign in"), a:has-text("Iniciar sesión"), a:has-text("Log in")'
+            ).first
+            if login_trigger.count() > 0:
+                login_trigger.click()
+                page.wait_for_timeout(1000)
+
         user_input = page.locator(
-            'input[type="email"], input[name*="user" i], input[name*="login" i], input[name*="email" i]'
+            'input[type="email"], input[name*="user" i], input[name*="login" i], input[name*="email" i], input[type="text"]'
         ).first
         pass_input = page.locator('input[type="password"]').first
+
         if user_input.count() > 0 and pass_input.count() > 0:
             user_input.fill(user)
             pass_input.fill(password)
             submit_btn = page.locator(
-                'button[type="submit"], input[type="submit"], button:has-text("Iniciar"), button:has-text("Entrar"), button:has-text("Log in"), button:has-text("Sign in")'
+                'button[type="submit"], input[type="submit"], button:has-text("Iniciar"), '
+                'button:has-text("Entrar"), button:has-text("Log in"), button:has-text("Sign in")'
             ).first
             if submit_btn.count() > 0:
                 submit_btn.click()
             else:
                 pass_input.press("Enter")
-            page.wait_for_timeout(1500)
+            page.wait_for_timeout(1800)
             try:
-                page.wait_for_load_state("networkidle", timeout=6000)
+                page.wait_for_load_state("networkidle", timeout=7000)
             except Exception:
                 pass
+            if page.url.rstrip("/") != target_url.rstrip("/"):
+                page.goto(target_url, timeout=30000, wait_until="domcontentloaded")
+                page.wait_for_timeout(1200)
     except Exception as exc:
         print(f"Aviso en login de Sport TV Guide: {exc}")
 
 
-def _extract_stg_detail_channels_playwright(page, event_url: str) -> list[str]:
-    """Abre la URL específica del evento con Playwright y extrae solo los canales principales del evento."""
-    if not event_url or "/event/" not in event_url:
-        return []
-    try:
-        page.goto(event_url, timeout=25000, wait_until="domcontentloaded")
-        try:
-            page.wait_for_selector(
-                ".stg-station, .liveOtherStations .stationLive, #channelInfo .station",
-                timeout=6000,
-            )
-        except Exception:
-            page.wait_for_timeout(1000)
+def _extract_stg_card_channels(match_div) -> list[str]:
+    """Extrae exclusivamente los canales visibles en la tarjeta del evento dentro del listado."""
+    channels: list[str] = []
+    seen_keys: set[str] = set()
 
-        soup = BeautifulSoup(page.content(), "html.parser")
-        channels: list[str] = []
+    station_nodes = match_div.select(".stg-match-stations .stg-station, .stg-station, .stg-match-channels a, .stg-match-channels span")
+    if not station_nodes:
+        # Fallback: buscar botones/enlaces/imágenes de cadenas dentro del bloque de canales de la tarjeta
+        station_nodes = match_div.select("[class*='station'] img[alt], [class*='channel'] img[alt], a[href*='/channel/'], a[href*='/tv/']")
 
-        station_selectors = [
-            ".stg-match-stations .stg-station",
-            ".stg-station",
-            ".liveOtherStations .stationLive",
-            "#channelInfo .station",
-        ]
-        for sel in station_selectors:
-            for st in soup.select(sel):
-                if st.find_parent(id="fullGuide") or st.find_parent("table"):
-                    continue
-                cc_el = st.select_one(".stg-station-country")
-                cc = cc_el.get_text(" ", strip=True) if cc_el else ""
-                raw_title = (st.get("title") or "").strip()
-                if not raw_title:
-                    img = st.select_one("img[alt]")
-                    raw_title = (img.get("alt") or "").strip() if img else ""
-                if not raw_title:
-                    raw_title = re.sub(r"\s+", " ", st.get_text(" ", strip=True)).strip()
-                formatted = _format_stg_channel(raw_title, cc)
-                if formatted and not is_excluded_channel(formatted) and formatted not in channels:
-                    channels.append(formatted)
+    for node in station_nodes:
+        if node.find_parent(id="fullGuide") or node.find_parent("table"):
+            continue
+        cc_el = node.select_one(".stg-station-country") if hasattr(node, "select_one") else None
+        cc = cc_el.get_text(" ", strip=True) if cc_el else ""
 
-        return channels
-    except Exception as exc:
-        print(f"Aviso leyendo ficha STG {event_url}: {exc}")
-        return []
+        if getattr(node, "name", "") == "img":
+            raw_title = (node.get("alt") or node.get("title") or "").strip()
+        else:
+            raw_title = (node.get("title") or "").strip() if hasattr(node, "get") else ""
+            if not raw_title and hasattr(node, "select_one"):
+                img = node.select_one("img[alt]")
+                raw_title = (img.get("alt") or "").strip() if img else ""
+            if not raw_title and hasattr(node, "get_text"):
+                raw_title = re.sub(r"\s+", " ", node.get_text(" ", strip=True)).strip()
+
+        formatted = _format_stg_channel(raw_title, cc)
+        cleaned = _clean_stg_card_channel_name(formatted)
+        if not cleaned or is_excluded_channel(cleaned):
+            continue
+
+        norm_key = normalize_search_text(cleaned)
+        if norm_key and norm_key not in seen_keys:
+            seen_keys.add(norm_key)
+            channels.append(cleaned)
+
+    return channels
 
 
 def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list[dict]:
     """Extrae eventos de My Leagues, Mis equipos y Mis Favoritos de sport-tv-guide.live usando Playwright,
-    incluyendo trazas de diagnóstico [STG RAW/DROP/KEEP] y los canales principales de cada evento."""
+    mostrando únicamente los canales de la tarjeta del listado y registrando trazas [STG RAW/DROP/KEEP]."""
     spain_tz = get_spain_timezone()
     if today_date is None:
         today_date = datetime.now(spain_tz).date()
@@ -225,7 +248,6 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
     ]
 
     merged_events: dict[tuple, dict] = {}
-    detail_cache: dict[str, list[str]] = {}
     logged_in = False
 
     with sync_playwright() as p:
@@ -248,10 +270,8 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                 try:
                     page.goto(page_url, timeout=30000, wait_until="domcontentloaded")
                     if not logged_in:
-                        _login_sport_tv_guide_if_needed(page)
+                        _login_sport_tv_guide_if_needed(page, page_url)
                         logged_in = True
-                        if page.url.rstrip("/") != page_url.rstrip("/"):
-                            page.goto(page_url, timeout=30000, wait_until="domcontentloaded")
 
                     try:
                         page.wait_for_selector("section.stg-schedule-group, div.stg-match", timeout=8000)
@@ -265,9 +285,8 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                 raw_cards = (
                     soup.select("section.stg-schedule-group > div.stg-match")
                     or soup.select("div.stg-match")
-                    or soup.select("[class*='match']")
                 )
-                print(f"   -> STG [{view_name}] ({page.url}): {len(raw_cards)} nodos candidatos detectados")
+                print(f"   -> STG [{view_name}] ({page.url}): {len(raw_cards)} tarjetas .stg-match detectadas")
 
                 sections = soup.select("section.stg-schedule-group")
                 if not sections and raw_cards:
@@ -353,25 +372,7 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                             print(f"[STG DROP] motivo=rules titulo='{title_raw}' comp='{comp_raw}' deporte='{sport_raw}'")
                             continue
 
-                        event_channels: list[str] = []
-                        for st in match_div.select(".stg-match-stations .stg-station"):
-                            cc_el = st.select_one(".stg-station-country")
-                            cc = cc_el.get_text(" ", strip=True) if cc_el else ""
-                            raw_title = (st.get("title") or "").strip()
-                            if not raw_title:
-                                img = st.select_one("img[alt]")
-                                raw_title = (img.get("alt") or "").strip() if img else ""
-                            formatted = _format_stg_channel(raw_title, cc)
-                            if formatted and not is_excluded_channel(formatted) and formatted not in event_channels:
-                                event_channels.append(formatted)
-
-                        if event_url and "/event/" in event_url:
-                            if event_url not in detail_cache:
-                                detail_cache[event_url] = _extract_stg_detail_channels_playwright(page, event_url)
-                            for d_ch in detail_cache[event_url]:
-                                if d_ch not in event_channels:
-                                    event_channels.append(d_ch)
-
+                        event_channels = _extract_stg_card_channels(match_div)
                         comp_label = normalize_competition_label(final_comp)
                         print(
                             f"[STG KEEP] fecha={ev_date} hora={hora_clean} "
@@ -388,8 +389,11 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
 
                         if dedup_key in merged_events:
                             existing = merged_events[dedup_key]
+                            existing_keys = {normalize_search_text(c) for c in existing["tv_list"]}
                             for ch in event_channels:
-                                if ch not in existing["tv_list"]:
+                                k = normalize_search_text(ch)
+                                if k and k not in existing_keys:
+                                    existing_keys.add(k)
                                     existing["tv_list"].append(ch)
                             if view_name not in existing["stg_views"]:
                                 existing["stg_views"].append(view_name)
