@@ -119,6 +119,8 @@ _COUNTRY_ALIASES = {
     "BELGICA": "BE",
 }
 
+_URL_LIKE_RE = re.compile(r"^(?:https?://|www\.)", re.IGNORECASE)
+
 
 def _normalize_country_code(raw_country: str) -> str:
     norm = normalize_search_text(str(raw_country or "")).upper().strip()
@@ -138,16 +140,23 @@ def _has_whole_word(text_norm: str, words: list[str]) -> bool:
 def _clean_station_name(raw_name: str) -> str:
     """Limpia sufijos tipo ' - Live: ...' y corchetes de país dejando el nombre del canal."""
     cleaned = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(raw_name or "")).strip()
+    if not cleaned or _URL_LIKE_RE.match(cleaned):
+        return ""
     cleaned = re.sub(r"\s*\[[^\]]*\]\s*", " ", cleaned).strip()
     cleaned = re.sub(r"\s*(?:[-–—|]+|:)\s*live\s*:.*$", "", cleaned, flags=re.IGNORECASE).strip()
     cleaned = re.sub(r"\s+-\s+live\b.*$", "", cleaned, flags=re.IGNORECASE).strip()
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned or _URL_LIKE_RE.match(cleaned):
+        return ""
     return cleaned
 
 
 def _split_station_and_country(raw_name: str, raw_country: str = "") -> tuple[str, str]:
     """Separa 'Canal · País' o 'Canal [ES]' y normaliza el código de país."""
-    raw_str = str(raw_name or "")
+    raw_str = str(raw_name or "").strip()
+    if not raw_str or _URL_LIKE_RE.match(raw_str):
+        return "", ""
+
     bracket_match = re.search(r"\[([^\]]+)\]\s*$", raw_str)
     bracket_country = _normalize_country_code(bracket_match.group(1)) if bracket_match else ""
 
@@ -304,15 +313,15 @@ def _parse_sport_tv_time(raw_time: str) -> str:
 
 
 def _merge_unique_stations(stations: list[dict]) -> list[dict]:
-    """Normaliza, filtra canales excluidos y deduplica manteniendo el orden."""
+    """Normaliza, filtra canales excluidos y URLs, y deduplica manteniendo el orden."""
     clean_list: list[dict] = []
     seen_clean: set[tuple[str, str]] = set()
     for c in stations or []:
         name, country = _split_station_and_country(c.get("name", ""), c.get("country", ""))
-        if not name or len(name) > 80:
+        if not name or len(name) > 80 or _URL_LIKE_RE.match(name):
             continue
         name = clean_channel_display_name(name)
-        if not name or is_excluded_channel(name):
+        if not name or _URL_LIKE_RE.match(name) or is_excluded_channel(name):
             continue
         key = (normalize_search_text(name), country)
         if key not in seen_clean:
@@ -330,7 +339,7 @@ def _parse_stations_from_node(container) -> list[dict]:
 
     def _add_station(raw_name: str, raw_country: str = "", img_src: str = "") -> None:
         name, country = _split_station_and_country(raw_name, raw_country)
-        if not name:
+        if not name or _URL_LIKE_RE.match(name):
             return
         if not country and img_src:
             low_src = img_src.lower()
@@ -411,6 +420,68 @@ def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_cha
     except Exception as e:
         print(f"   Aviso leyendo canales (request) en {event_url}: {e}")
         return _merge_unique_stations(fallback_channels)
+
+
+def _expand_sport_tv_guide_section(page) -> None:
+    """Intenta cargar todos los partidos visibles pulsando botones de 'ver más' y haciendo scroll."""
+    load_more_selectors = (
+        "button:has-text('Show more'):visible",
+        "button:has-text('Load more'):visible",
+        "button:has-text('More'):visible",
+        "button:has-text('Ver más'):visible",
+        "button:has-text('Cargar más'):visible",
+        "a:has-text('Show more'):visible",
+        "a:has-text('Ver más'):visible",
+    )
+    prev_count = 0
+    prev_height = 0
+    unchanged_rounds = 0
+
+    for _ in range(25):
+        clicked_any = False
+        for sel in load_more_selectors:
+            try:
+                loc = page.locator(sel)
+                for idx in range(min(loc.count(), 4)):
+                    btn = loc.nth(idx)
+                    try:
+                        if btn.is_visible(timeout=400) and btn.is_enabled():
+                            btn.scroll_into_view_if_needed(timeout=1200)
+                            btn.click(timeout=1500)
+                            page.wait_for_timeout(450)
+                            clicked_any = True
+                    except Exception:
+                        continue
+            except Exception:
+                continue
+
+        try:
+            page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        except Exception:
+            break
+
+        try:
+            page.wait_for_load_state("networkidle", timeout=3500)
+        except Exception:
+            pass
+        page.wait_for_timeout(400)
+
+        curr_count = page.locator("div.stg-match, div.row").count()
+        curr_height = page.evaluate("document.documentElement.scrollHeight")
+        if curr_count == prev_count and curr_height == prev_height and not clicked_any:
+            unchanged_rounds += 1
+            if unchanged_rounds >= 2:
+                break
+        else:
+            unchanged_rounds = 0
+        prev_count = curr_count
+        prev_height = curr_height
+
+    try:
+        page.evaluate("window.scrollTo(0, 0)")
+    except Exception:
+        pass
+    page.wait_for_timeout(200)
 
 
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
@@ -503,30 +574,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                     except Exception:
                         pass
 
-                    prev_count = 0
-                    prev_height = 0
-                    unchanged_rounds = 0
-                    for _ in range(15):
-                        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-                        try:
-                            page.wait_for_load_state("networkidle", timeout=4000)
-                        except Exception:
-                            pass
-                        page.wait_for_timeout(400)
-
-                        curr_count = page.locator("div.stg-match").count()
-                        curr_height = page.evaluate("document.documentElement.scrollHeight")
-                        if curr_count == prev_count and curr_height == prev_height and curr_count > 0:
-                            unchanged_rounds += 1
-                            if unchanged_rounds >= 2:
-                                break
-                        else:
-                            unchanged_rounds = 0
-                        prev_count = curr_count
-                        prev_height = curr_height
-
-                    page.evaluate("window.scrollTo(0, 0)")
-                    page.wait_for_timeout(200)
+                    _expand_sport_tv_guide_section(page)
 
                     raw_items = page.evaluate(r"""() => {
                         const out = [];
@@ -646,6 +694,10 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                     page_new = 0
                     page_repeated = 0
                     page_rejected = 0
+
+                    if page_total == 0:
+                        body_snip = re.sub(r"\s+", " ", (page.locator("body").inner_text() or "")).strip()[:220]
+                        print(f"   [STG-EMPTY][{section_label}] url={page.url} | snippet='{body_snip}'")
 
                     for item in raw_items:
                         evento_raw = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(item.get("evento", ""))).strip()
