@@ -24,15 +24,19 @@ JS_PATH = os.path.join(BASE_DIR, "static", "agenda.js")
 _COUNTRY_ALIASES = {
     "GB": "UK",
     "UK": "UK",
+    "UNITED KINGDOM": "UK",
+    "REINO UNIDO": "UK",
     "ES": "ES",
     "SPAIN": "ES",
     "ESPANA": "ES",
+    "ESPAÑA": "ES",
     "FR": "FR",
     "FRANCE": "FR",
     "FRANCIA": "FR",
     "DE": "DE",
     "GERMANY": "DE",
     "ALEMANIA": "DE",
+    "DEUTSCHLAND": "DE",
     "PT": "PT",
     "PORTUGAL": "PT",
     "IT": "IT",
@@ -40,6 +44,8 @@ _COUNTRY_ALIASES = {
     "ITALIA": "IT",
     "US": "US",
     "USA": "US",
+    "UNITED STATES": "US",
+    "ESTADOS UNIDOS": "US",
     "NL": "NL",
     "NETHERLANDS": "NL",
     "HOLANDA": "NL",
@@ -108,7 +114,7 @@ def _read_text_file(path: str) -> str:
 
 
 def _normalize_country_code(raw_country: str) -> str:
-    norm = normalize_search_text(raw_country).upper()
+    norm = normalize_search_text(raw_country).upper().strip()
     if not norm:
         return ""
     return _COUNTRY_ALIASES.get(norm, norm)
@@ -253,10 +259,10 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
         seen_ch = set()
         for c in (stg.get("canales") or []):
             c_name = str(c.get("name", "")).strip()
-            c_country = str(c.get("country", "")).strip()
+            c_country = _normalize_country_code(str(c.get("country", "")).strip())
             if not c_name:
                 continue
-            dedup_ch_key = (c_name.lower(), _normalize_country_code(c_country))
+            dedup_ch_key = (c_name.lower(), c_country)
             if dedup_ch_key not in seen_ch:
                 seen_ch.add(dedup_ch_key)
                 is_online = _is_channel_online_in_catalog(
@@ -266,10 +272,20 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
                     "name": c_name,
                     "country": c_country,
                     "is_online": is_online,
+                    "has_player": is_online,
                 })
 
+        if not raw_stg_channels:
+            continue
+
+        raw_stg_channels.sort(key=lambda ch: (0 if ch.get("has_player") else 1))
+
+        secciones_list = [
+            str(s).strip() for s in (stg.get("secciones") or []) if str(s).strip()
+        ]
         stg_item = dict(stg)
         stg_item["canales"] = raw_stg_channels
+        stg_item["secciones"] = secciones_list
         filtered_stg_events.append(stg_item)
 
         unified_events.append({
@@ -286,6 +302,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             "is_configured": True,
             "comp_key": comp_key,
             "source": "cdnlive",
+            "secciones": secciones_list,
         })
 
     unified_events.sort(key=event_similarity_key)
@@ -312,7 +329,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             if ev.get("source") == "cdnlive":
                 for ch_obj in ev.get("stg_channels", []):
                     raw_ch_name = str(ch_obj.get("name", "")).strip()
-                    raw_ch_country = str(ch_obj.get("country", "")).strip()
+                    raw_ch_country = _normalize_country_code(str(ch_obj.get("country", "")).strip())
                     if not raw_ch_name:
                         continue
                     safe_ch_name = escape(raw_ch_name, quote=True)
@@ -344,9 +361,15 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             slot = get_time_slot(ev["hora"])
             safe_slot = escape(clean_key(slot), quote=True)
 
+            secciones_list = [str(s).strip() for s in (ev.get("secciones") or []) if str(s).strip()]
+            safe_secciones_attr = escape(",".join(secciones_list), quote=True)
+            secciones_badge_html = "".join(
+                f'<span class="source-badge">{escape(sec)}</span>' for sec in secciones_list
+            )
+
             search_text = normalize_search_text(
                 " ".join(
-                    [str(ev_date), ev["hora"], ev["deporte"], ev["competicion"], ev["evento"], *ev["tv_list"]]
+                    [str(ev_date), ev["hora"], ev["deporte"], ev["competicion"], ev["evento"], *secciones_list, *ev["tv_list"]]
                 )
             )
             safe_search = escape(search_text, quote=True)
@@ -387,11 +410,12 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             )
 
             rows_list.append(
-                f'<div class="stg-event-card" data-date="{safe_date_str}" data-ts="{safe_timestamp}" data-time="{escape(str(ev["hora"]))}" data-slot="{safe_slot}" data-sport="{safe_sport_key}" data-source="{safe_source}" data-comp-key="{safe_comp_key}" data-filtered="{is_filtered_str}" data-configured="{is_configured_str}" data-search="{safe_search}">'
+                f'<div class="stg-event-card" data-date="{safe_date_str}" data-ts="{safe_timestamp}" data-time="{escape(str(ev["hora"]))}" data-slot="{safe_slot}" data-sport="{safe_sport_key}" data-source="{safe_source}" data-secciones="{safe_secciones_attr}" data-comp-key="{safe_comp_key}" data-filtered="{is_filtered_str}" data-configured="{is_configured_str}" data-search="{safe_search}">'
                 f'<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">'
                 f'{date_badge_html}'
                 f'{safe_time}'
                 f'<span class="sport-tag">{safe_icon} {safe_sport}</span>'
+                f'{secciones_badge_html}'
                 f'{comp_html}'
                 f'<strong class="stg-event-title" style="color: #fff; font-size: 0.9rem;">{safe_event}</strong>'
                 f'</div>'
