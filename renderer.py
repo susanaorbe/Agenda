@@ -1,5 +1,5 @@
 from collections import Counter
-from datetime import date, datetime
+from datetime import datetime
 from html import escape
 import json
 import os
@@ -24,19 +24,15 @@ JS_PATH = os.path.join(BASE_DIR, "static", "agenda.js")
 _COUNTRY_ALIASES = {
     "GB": "UK",
     "UK": "UK",
-    "UNITED KINGDOM": "UK",
-    "REINO UNIDO": "UK",
     "ES": "ES",
     "SPAIN": "ES",
     "ESPANA": "ES",
-    "ESPAÑA": "ES",
     "FR": "FR",
     "FRANCE": "FR",
     "FRANCIA": "FR",
     "DE": "DE",
     "GERMANY": "DE",
     "ALEMANIA": "DE",
-    "DEUTSCHLAND": "DE",
     "PT": "PT",
     "PORTUGAL": "PT",
     "IT": "IT",
@@ -44,8 +40,6 @@ _COUNTRY_ALIASES = {
     "ITALIA": "IT",
     "US": "US",
     "USA": "US",
-    "UNITED STATES": "US",
-    "ESTADOS UNIDOS": "US",
     "NL": "NL",
     "NETHERLANDS": "NL",
     "HOLANDA": "NL",
@@ -114,18 +108,13 @@ def _read_text_file(path: str) -> str:
 
 
 def _normalize_country_code(raw_country: str) -> str:
-    norm = normalize_search_text(raw_country).upper().strip()
+    norm = normalize_search_text(raw_country).upper()
     if not norm:
         return ""
     return _COUNTRY_ALIASES.get(norm, norm)
 
 
 def _normalize_cdn_channel_signature(raw_name: str, explicit_country: str = "") -> tuple[str, str]:
-    """
-    Normaliza el nombre de un canal de cdnlive o sport-tv-guide eliminando etiquetas
-    de calidad (FHD/UHD/HD/SD) y separando el código de país final si existe.
-    Devuelve (base_name_normalized, country_code).
-    """
     txt = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(raw_name or "")).strip()
     if not txt:
         return "", ""
@@ -156,11 +145,6 @@ def _normalize_cdn_channel_signature(raw_name: str, explicit_country: str = "") 
 
 
 def _build_online_channels_index(channels_list: list[dict]) -> tuple[set[tuple[str, str]], set[str]]:
-    """
-    Construye dos conjuntos a partir de los canales con status == 'online' en channels.json:
-    - exact_pairs: {(base_norm, country_code)}
-    - any_country_names: {base_norm}
-    """
     exact_pairs: set[tuple[str, str]] = set()
     any_country_names: set[str] = set()
 
@@ -192,7 +176,6 @@ def _is_channel_online_in_catalog(
     exact_pairs: set[tuple[str, str]],
     any_country_names: set[str],
 ) -> bool:
-    """Verifica si un canal de sport-tv-guide.live existe y está online en channels.json."""
     base_norm, norm_country = _normalize_cdn_channel_signature(ch_name, ch_country)
     if not base_norm:
         return False
@@ -225,7 +208,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
     except Exception:
         embedded_channels = []
 
-    online_exact_pairs, online_any_country = _build_online_channels_index(embedded_channels)
+    _build_online_channels_index(embedded_channels)
 
     unified_events = []
     for ev in (futbolenlatv_events or []):
@@ -233,80 +216,34 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             continue
         ev_copy = dict(ev)
         src = str(ev_copy.get("source") or "futbolenlatv").strip().lower()
-        if src not in {"futbolenlatv", "fctv33"}:
+        if src not in {"futbolenlatv", "fctv33", "sport_tv_guide"}:
             src = "futbolenlatv"
         ev_copy["source"] = src
         if src != "futbolenlatv":
             ev_copy["is_filtered"] = False
         unified_events.append(ev_copy)
 
-    filtered_stg_events = []
-    for stg in (sport_tv_guide_events or []):
-        try:
-            ev_d = date.fromisoformat(str(stg.get("date_iso", "")))
-        except ValueError:
-            ev_d = today_date
-
-        final_sport = str(stg.get("deporte") or "DEPORTE").strip().upper()
-        final_icon = str(stg.get("icono") or "🏅").strip()
-        final_comp = normalize_competition_label(str(stg.get("competicion") or ""))
-        final_event = str(stg.get("evento") or "").strip().upper()
-        if not final_event:
+    for ev in (sport_tv_guide_events or []):
+        if contains_previo_or_previa(ev.get("competicion", ""), ev.get("evento", "")):
             continue
-        comp_key = str(stg.get("comp_key") or normalize_search_text(final_comp))
+        ev_copy = dict(ev)
+        ev_copy["source"] = "sport_tv_guide"
+        ev_copy["is_filtered"] = False
+        ev_copy["is_configured"] = True
+        unified_events.append(ev_copy)
 
-        raw_stg_channels = []
-        seen_ch = set()
-        for c in (stg.get("canales") or []):
-            c_name = str(c.get("name", "")).strip()
-            c_country = _normalize_country_code(str(c.get("country", "")).strip())
-            if not c_name:
-                continue
-            dedup_ch_key = (c_name.lower(), c_country)
-            if dedup_ch_key not in seen_ch:
-                seen_ch.add(dedup_ch_key)
-                is_online = _is_channel_online_in_catalog(
-                    c_name, c_country, online_exact_pairs, online_any_country
-                )
-                raw_stg_channels.append({
-                    "name": c_name,
-                    "country": c_country,
-                    "is_online": is_online,
-                    "has_player": is_online,
-                })
-
-        if not any(ch.get("is_online") for ch in raw_stg_channels):
-            print(
-                f"   [STG-NO-ONLINE-CH] Evento conservado sin canal online en channels.json: "
-                f"{final_event} ({ev_d.isoformat()} {stg.get('hora', '')}) | canales={stg.get('canales')}"
-            )
-
-        raw_stg_channels.sort(key=lambda ch: (0 if ch.get("has_player") else 1))
-
-        secciones_list = [
-            str(s).strip() for s in (stg.get("secciones") or []) if str(s).strip()
-        ]
-        stg_item = dict(stg)
-        stg_item["canales"] = raw_stg_channels
-        stg_item["secciones"] = secciones_list
-        filtered_stg_events.append(stg_item)
-
-        unified_events.append({
-            "date_obj": ev_d,
-            "hora": str(stg.get("hora", "")),
-            "deporte": final_sport,
-            "icono": final_icon,
-            "competicion": final_comp,
-            "evento": final_event,
-            "tv_list": [str(c.get("name", "")).strip() for c in raw_stg_channels],
-            "stg_channels": raw_stg_channels,
-            "fctv_url": "",
-            "is_filtered": False,
-            "is_configured": True,
-            "comp_key": comp_key,
-            "source": "cdnlive",
-            "secciones": secciones_list,
-        })
+    filtered_stg_events = []
+    for ev in (sport_tv_guide_events or []):
+        if contains_previo_or_previa(ev.get("competicion", ""), ev.get("evento", "")):
+            continue
+        ev_copy = dict(ev)
+        ev_d = ev_copy.get("date_obj")
+        if hasattr(ev_d, "isoformat"):
+            ev_copy["date_str"] = ev_d.isoformat()
+            del ev_copy["date_obj"]
+        ev_copy["competicion"] = normalize_competition_label(str(ev_copy.get("competicion", "")))
+        ev_copy["slot"] = get_time_slot(str(ev_copy.get("hora", "")))
+        filtered_stg_events.append(ev_copy)
 
     unified_events.sort(key=event_similarity_key)
     futbolenlatv_events = unified_events
@@ -314,7 +251,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
     slot_counts = Counter(
         get_time_slot(event["hora"])
         for event in futbolenlatv_events
-        if event["date_obj"] == today_date and str(event.get("source") or "").lower() != "cdnlive"
+        if event["date_obj"] == today_date
     )
     total_cnt = sum(1 for event in futbolenlatv_events if event["date_obj"] > today_date)
 
@@ -329,20 +266,14 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
     else:
         for ev in futbolenlatv_events:
             tv_badges_list = []
-            if ev.get("source") == "cdnlive":
-                for ch_obj in ev.get("stg_channels", []):
-                    raw_ch_name = str(ch_obj.get("name", "")).strip()
-                    raw_ch_country = _normalize_country_code(str(ch_obj.get("country", "")).strip())
-                    if not raw_ch_name:
-                        continue
-                    safe_ch_name = escape(raw_ch_name, quote=True)
-                    safe_ch_country = escape(raw_ch_country, quote=True)
+            is_stg_source = (ev.get("source") == "sport_tv_guide")
+            for channel in ev["tv_list"]:
+                safe_channel = escape(str(channel), quote=True)
+                if is_stg_source:
                     tv_badges_list.append(
-                        f'<a href="#reproductor" class="channel-action stg-cdn-channel" data-ch-name="{safe_ch_name}" data-ch-country="{safe_ch_country}">▶ {safe_ch_name}</a>'
+                        f'<span class="tv-badge stg-cdn-channel" data-ch-name="{safe_channel}" title="Canal {safe_channel}">▶ {safe_channel}</span>'
                     )
-            else:
-                for channel in ev["tv_list"]:
-                    safe_channel = escape(str(channel), quote=True)
+                else:
                     tv_badges_list.append(
                         f'<span class="tv-badge" title="Canal {safe_channel}">{safe_channel}</span>'
                     )
@@ -351,6 +282,12 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
                 fctv_safe_url = escape(ev["fctv_url"], quote=True)
                 tv_badges_list.append(
                     f'<a href="{fctv_safe_url}" target="_blank" class="channel-action" title="Ver en FCTV33">▶ FCTV33</a>'
+                )
+
+            if is_stg_source and ev.get("event_url"):
+                stg_safe_url = escape(ev["event_url"], quote=True)
+                tv_badges_list.append(
+                    f'<a href="{stg_safe_url}" target="_blank" class="channel-action" title="Ver ficha en Sport TV Guide">↗ Ficha</a>'
                 )
 
             tv_badges = "".join(tv_badges_list)
@@ -364,12 +301,9 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             slot = get_time_slot(ev["hora"])
             safe_slot = escape(clean_key(slot), quote=True)
 
-            secciones_list = [str(s).strip() for s in (ev.get("secciones") or []) if str(s).strip()]
-            safe_secciones_attr = escape(",".join(secciones_list), quote=True)
-
             search_text = normalize_search_text(
                 " ".join(
-                    [str(ev_date), ev["hora"], ev["deporte"], ev["competicion"], ev["evento"], *secciones_list, *ev["tv_list"]]
+                    [str(ev_date), ev["hora"], ev["deporte"], ev["competicion"], ev["evento"], *ev["tv_list"]]
                 )
             )
             safe_search = escape(search_text, quote=True)
@@ -410,7 +344,7 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             )
 
             rows_list.append(
-                f'<div class="stg-event-card" data-date="{safe_date_str}" data-ts="{safe_timestamp}" data-time="{escape(str(ev["hora"]))}" data-slot="{safe_slot}" data-sport="{safe_sport_key}" data-source="{safe_source}" data-secciones="{safe_secciones_attr}" data-comp-key="{safe_comp_key}" data-filtered="{is_filtered_str}" data-configured="{is_configured_str}" data-search="{safe_search}">'
+                f'<div class="stg-event-card" data-date="{safe_date_str}" data-ts="{safe_timestamp}" data-time="{escape(str(ev["hora"]))}" data-slot="{safe_slot}" data-sport="{safe_sport_key}" data-source="{safe_source}" data-comp-key="{safe_comp_key}" data-filtered="{is_filtered_str}" data-configured="{is_configured_str}" data-search="{safe_search}">'
                 f'<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">'
                 f'{date_badge_html}'
                 f'{safe_time}'

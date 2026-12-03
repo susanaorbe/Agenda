@@ -24,16 +24,6 @@ REQUEST_HEADERS = {
 REQUEST_TIMEOUT = 15
 TAPLINK_URL = "https://taplink.cc/fctvlink"
 
-SPORT_TV_GUIDE_LOGIN_URL = "https://sport-tv-guide.live/es/user/login"
-SPORT_TV_GUIDE_MY_LEAGUES_URL = "https://sport-tv-guide.live/es/live/my-leagues"
-SPORT_TV_GUIDE_MY_TEAMS_URL = "https://sport-tv-guide.live/es/live/my-teams"
-SPORT_TV_GUIDE_MY_FAVORITES_URL = "https://sport-tv-guide.live/es/live/my-favorites"
-SPORT_TV_GUIDE_FAVORITE_PAGES = {
-    "mis_ligas": ("MIS LIGAS", "🏆", SPORT_TV_GUIDE_MY_LEAGUES_URL),
-    "mis_equipos": ("MIS EQUIPOS", "⭐", SPORT_TV_GUIDE_MY_TEAMS_URL),
-    "mis_favoritos": ("MIS FAVORITOS", "⭐", SPORT_TV_GUIDE_MY_FAVORITES_URL),
-}
-
 _NORMALIZE_TRANSLATION = str.maketrans({
     "\u00a0": " ",
     "\u200b": None,
