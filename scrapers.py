@@ -225,106 +225,8 @@ def _infer_sport_icon_from_label(sport_label: str, fallback_icon: str = "🏅") 
     return (clean_lbl.upper() if clean_lbl else "DEPORTE"), fallback_icon
 
 
-def _extract_channels_from_live_other_stations(page, event_url: str, fallback_channels: list[dict]) -> list[dict]:
-    """Abre la URL del evento y extrae los canales de .liveOtherStations."""
-    if not event_url or "/event/" not in event_url:
-        return fallback_channels
-
-    try:
-        page.goto(event_url, timeout=20000, wait_until="domcontentloaded")
-        page.wait_for_timeout(500)
-        dismiss_consent_banner(page)
-        try:
-            page.wait_for_selector(".liveOtherStations", timeout=3500)
-        except Exception:
-            pass
-
-        extracted = page.evaluate(r"""() => {
-            const container = document.querySelector('.liveOtherStations');
-            if (!container) return [];
-
-            const results = [];
-            const seen = new Set();
-
-            const addChannel = (rawName, rawCountry, imgSrc = '') => {
-                const name = String(rawName || '').replace(/\s+/g, ' ').trim();
-                if (!name) return;
-
-                let country = String(rawCountry || '').replace(/\s+/g, ' ').trim().toUpperCase();
-                if (country === 'GB') country = 'UK';
-
-                if (!country && imgSrc) {
-                    const lowSrc = imgSrc.toLowerCase();
-                    if (lowSrc.includes('tvm-station-pt-')) country = 'PT';
-                    else if (lowSrc.includes('tvm-station-fr-')) country = 'FR';
-                    else if (lowSrc.includes('tvm-station-uk-')) country = 'UK';
-                    else if (lowSrc.includes('tvm-station-es-')) country = 'ES';
-                    else if (lowSrc.includes('tvm-station-it-')) country = 'IT';
-                    else if (lowSrc.includes('tvm-station-de-')) country = 'DE';
-                    else if (lowSrc.includes('tvm-station-us-')) country = 'US';
-                }
-
-                const key = name.toLowerCase() + '|' + country;
-                if (!seen.has(key)) {
-                    seen.add(key);
-                    results.push({ name, country });
-                }
-            };
-
-            const items = container.querySelectorAll('.stg-station, a, li, .station-item, [title]');
-            for (const el of items) {
-                const img = el.querySelector('img');
-                const countryEl = el.querySelector('.stg-station-country, .country, .flag-code');
-                const titleAttr = el.getAttribute('title') || '';
-                const imgTitle = img ? (img.getAttribute('title') || '') : '';
-                const imgAlt = img ? (img.getAttribute('alt') || '') : '';
-                const imgSrc = img ? (img.getAttribute('data-src') || img.getAttribute('src') || '') : '';
-
-                let name = titleAttr || imgTitle || imgAlt;
-                if (!name && !img) {
-                    const clone = el.cloneNode(true);
-                    if (countryEl) {
-                        for (const cNode of clone.querySelectorAll('.stg-station-country, .country, .flag-code')) {
-                            cNode.remove();
-                        }
-                    }
-                    name = (clone.innerText || clone.textContent || '').trim();
-                }
-
-                const countryText = countryEl ? (countryEl.innerText || countryEl.textContent || '') : '';
-                addChannel(name, countryText, imgSrc);
-            }
-
-            if (results.length === 0) {
-                for (const img of container.querySelectorAll('img')) {
-                    const name = img.getAttribute('title') || img.getAttribute('alt') || '';
-                    const src = img.getAttribute('data-src') || img.getAttribute('src') || '';
-                    addChannel(name, '', src);
-                }
-            }
-
-            return results;
-        }""")
-
-        clean_list = []
-        seen_clean = set()
-        for ch in (extracted or []):
-            clean_name, country = _split_station_and_country(ch.get("name", ""), ch.get("country", ""))
-            if not clean_name:
-                continue
-            dedup_k = (clean_name.lower(), country)
-            if dedup_k not in seen_clean:
-                seen_clean.add(dedup_k)
-                clean_list.append({"name": clean_name, "country": country})
-
-        return clean_list if clean_list else fallback_channels
-    except Exception as e:
-        print(f"   Aviso leyendo .liveOtherStations en {event_url}: {e}")
-        return fallback_channels
-
-
-def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_channels: list[dict]) -> list[dict]:
-    """Obtiene los canales de .liveOtherStations mediante petición HTTP en el contexto de Playwright."""
+def _fetch_all_event_stations_via_request(req_ctx, event_url: str, fallback_channels: list[dict]) -> list[dict]:
+    """Obtiene TODOS los canales del evento desde #fullGuide y .liveOtherStations mediante petición HTTP."""
     if not event_url or "/event/" not in event_url:
         return fallback_channels
 
@@ -333,53 +235,66 @@ def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_cha
         if not resp.ok:
             return fallback_channels
         soup = BeautifulSoup(resp.text(), "html.parser")
-        container = soup.select_one(".liveOtherStations")
-        if not container:
-            return fallback_channels
 
         clean_list = []
         seen_clean = set()
 
-        def _add_station(raw_name: str, raw_country: str, img_src: str = "") -> None:
+        def _detect_country_from_src(src_val: str) -> str:
+            low_src = str(src_val or "").lower()
+            for code_low, code_up in (
+                ("tvm-station-pt-", "PT"),
+                ("tvm-station-fr-", "FR"),
+                ("tvm-station-uk-", "UK"),
+                ("tvm-station-gb-", "UK"),
+                ("tvm-station-es-", "ES"),
+                ("tvm-station-it-", "IT"),
+                ("tvm-station-de-", "DE"),
+                ("tvm-station-us-", "US"),
+                ("tvm-station-nl-", "NL"),
+                ("tvm-station-pl-", "PL"),
+                ("tvm-station-tr-", "TR"),
+                ("tvm-station-ro-", "RO"),
+                ("tvm-station-bg-", "BG"),
+                ("tvm-station-gr-", "GR"),
+                ("tvm-station-ar-", "ARG"),
+                ("tvm-station-br-", "BR"),
+                ("tvm-station-mx-", "MX"),
+            ):
+                if code_low in low_src:
+                    return code_up
+            return ""
+
+        def _add_station(raw_name: str, raw_country: str = "", img_src: str = "") -> None:
             name, country = _split_station_and_country(raw_name, raw_country)
             if not name:
                 return
             if not country and img_src:
-                low_src = img_src.lower()
-                for code_low, code_up in (
-                    ("tvm-station-pt-", "PT"),
-                    ("tvm-station-fr-", "FR"),
-                    ("tvm-station-uk-", "UK"),
-                    ("tvm-station-es-", "ES"),
-                    ("tvm-station-it-", "IT"),
-                    ("tvm-station-de-", "DE"),
-                    ("tvm-station-us-", "US"),
-                ):
-                    if code_low in low_src:
-                        country = code_up
-                        break
+                country = _detect_country_from_src(img_src)
             dedup_k = (name.lower(), country)
             if dedup_k not in seen_clean:
                 seen_clean.add(dedup_k)
                 clean_list.append({"name": name, "country": country})
 
-        for el in container.select(".stg-station, a, li, .station-item, [title]"):
-            img = el.find("img")
-            country_el = el.select_one(".stg-station-country, .country, .flag-code")
-            img_title = (img.get("title") or "") if img else ""
-            img_alt = (img.get("alt") or "") if img else ""
-            img_src = ((img.get("data-src") or img.get("src")) or "") if img else ""
+        def _parse_container(container) -> None:
+            if not container:
+                return
+            for el in container.select(".stg-station, a, li, .station-item, [title]"):
+                img = el.find("img")
+                country_el = el.select_one(".stg-station-country, .country, .flag-code")
+                img_title = (img.get("title") or "") if img else ""
+                img_alt = (img.get("alt") or "") if img else ""
+                img_src = ((img.get("data-src") or img.get("src")) or "") if img else ""
 
-            name = el.get("title") or img_title or img_alt
-            if not name and not img:
-                for c_node in el.select(".stg-station-country, .country, .flag-code"):
-                    c_node.decompose()
-                name = el.get_text(" ", strip=True)
+                name = el.get("title") or img_title or img_alt
+                if not name and not img:
+                    clone = BeautifulSoup(str(el), "html.parser")
+                    for c_node in clone.select(".stg-station-country, .country, .flag-code"):
+                        c_node.decompose()
+                    name = clone.get_text(" ", strip=True)
 
-            country_text = country_el.get_text(" ", strip=True) if country_el else ""
-            _add_station(name, country_text, img_src)
+                country_text = country_el.get_text(" ", strip=True) if country_el else ""
+                _add_station(name, country_text, img_src)
 
-        if not clean_list:
             for img in container.find_all("img"):
                 _add_station(
                     img.get("title") or img.get("alt") or "",
@@ -387,16 +302,30 @@ def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_cha
                     img.get("data-src") or img.get("src") or "",
                 )
 
+        # 1) Guía completa por países (#fullGuide)
+        _parse_container(soup.select_one("#fullGuide"))
+        for fg in soup.select(".stg-full-guide, [id*='fullGuide'], [class*='full-guide']"):
+            _parse_container(fg)
+
+        # 2) Estaciones adicionales (.liveOtherStations)
+        for los in soup.select(".liveOtherStations"):
+            _parse_container(los)
+
+        # 3) Respaldo: incluir fallback si no hubo canales en los contenedores anteriores
+        if not clean_list:
+            for fb in (fallback_channels or []):
+                _add_station(fb.get("name", ""), fb.get("country", ""), "")
+
         return clean_list if clean_list else fallback_channels
     except Exception as e:
-        print(f"   Aviso leyendo .liveOtherStations (request) en {event_url}: {e}")
+        print(f"   Aviso leyendo canales completos en {event_url}: {e}")
         return fallback_channels
 
 
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     """
-    Inicia sesión en sport-tv-guide.live y extrae los eventos de las páginas configuradas
-    con sus canales de .liveOtherStations (sin aplicar reglas de filtro de FUTBOLENLATV).
+    Inicia sesión en sport-tv-guide.live y extrae TODOS los eventos de las páginas configuradas
+    (MIS LIGAS, MIS EQUIPOS, MIS FAVORITOS) con todos sus canales, sin filtros de FUTBOLENLATV.
     """
     username = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
     password = os.environ.get("SPORT_TV_GUIDE_PASS") or ""
@@ -471,182 +400,212 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
             for section_key, (section_label, section_icon, section_url) in SPORT_TV_GUIDE_FAVORITE_PAGES.items():
                 try:
                     page.goto(section_url, timeout=25000, wait_until="domcontentloaded")
-                    page.wait_for_timeout(1000)
+                    page.wait_for_timeout(1200)
                     dismiss_consent_banner(page)
 
                     try:
-                        page.wait_for_selector("div.stg-match, div.row", timeout=4500)
+                        page.wait_for_selector("div.stg-match, div.row, a[href*='/event/']", timeout=5000)
                     except Exception:
                         pass
 
                     prev_count = 0
                     prev_height = 0
                     unchanged_rounds = 0
-                    for _ in range(15):
-                        curr_count = page.locator("div.stg-match").count()
+                    for _ in range(20):
+                        curr_count = page.locator("div.stg-match, div.row, a[href*='/event/']").count()
                         curr_height = page.evaluate("document.documentElement.scrollHeight")
                         if curr_count == prev_count and curr_height == prev_height and curr_count > 0:
                             unchanged_rounds += 1
-                            if unchanged_rounds >= 2:
+                            if unchanged_rounds >= 3:
                                 break
                         else:
                             unchanged_rounds = 0
                         prev_count = curr_count
                         prev_height = curr_height
                         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-                        page.wait_for_timeout(1000)
+                        page.wait_for_timeout(1100)
                     page.evaluate("window.scrollTo(0, 0)")
-                    page.wait_for_timeout(200)
+                    page.wait_for_timeout(250)
 
                     raw_items = page.evaluate(r"""() => {
                         const out = [];
+                        const seenHref = new Set();
                         const dayPattern = /(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|lun|mar|mié|mie|jue|vie|sáb|sab|dom)/i;
 
+                        const collectStations = (root) => {
+                            const canales = [];
+                            const seenCh = new Set();
+                            for (const st of root.querySelectorAll('.stg-station, .station-item, img[data-src*="tvm-station"], img[src*="tvm-station"]')) {
+                                const isImg = st.tagName && st.tagName.toLowerCase() === 'img';
+                                const img = isImg ? st : st.querySelector('img');
+                                const countryEl = isImg ? null : st.querySelector('.stg-station-country, .country, .flag-code');
+                                const chName = (
+                                    (!isImg ? (st.getAttribute('title') || '') : '') ||
+                                    (img && (img.getAttribute('title') || img.getAttribute('alt'))) ||
+                                    ''
+                                ).replace(/\s+/g, ' ').trim();
+                                if (!chName) continue;
+
+                                let countryCode = (countryEl ? (countryEl.innerText || countryEl.textContent) : '')
+                                    .replace(/\s+/g, ' ').trim().toUpperCase();
+                                if (countryCode === 'GB') countryCode = 'UK';
+
+                                const key = chName.toLowerCase() + '|' + countryCode;
+                                if (!seenCh.has(key)) {
+                                    seenCh.add(key);
+                                    canales.push({ name: chName, country: countryCode });
+                                }
+                            }
+                            return canales;
+                        };
+
+                        const findGroupDayText = (el) => {
+                            const groupEl = el.closest('section.stg-schedule-group, [data-day], [data-date], .date-group');
+                            if (groupEl) {
+                                const attrDate = groupEl.getAttribute('data-day') || groupEl.getAttribute('data-date') || '';
+                                const headingEl = groupEl.querySelector('h1, h2, h3, h4, .stg-schedule-heading, .stg-group-title');
+                                const headingTxt = headingEl ? (headingEl.innerText || headingEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+                                if (attrDate || dayPattern.test(headingTxt)) {
+                                    return attrDate || headingTxt;
+                                }
+                            }
+                            let walker = el.previousElementSibling;
+                            for (let i = 0; i < 8 && walker; i++) {
+                                const txt = (walker.innerText || walker.textContent || '').replace(/\s+/g, ' ').trim();
+                                if (txt && txt.length <= 50 && dayPattern.test(txt)) {
+                                    return txt;
+                                }
+                                walker = walker.previousElementSibling;
+                            }
+                            return '';
+                        };
+
                         const stgMatches = document.querySelectorAll('div.stg-match');
-                        if (stgMatches.length > 0) {
-                            for (const el of stgMatches) {
-                                if (el.classList.contains('stg-adblock-over-limit')) continue;
-                                const reminderBtn = el.querySelector('.stg-match-reminder[data-start-at], [data-start-at]');
-                                const startAtUtc = reminderBtn ? (reminderBtn.getAttribute('data-start-at') || '').trim() : '';
+                        for (const el of stgMatches) {
+                            if (el.classList.contains('stg-adblock-over-limit')) continue;
+                            const reminderBtn = el.querySelector('.stg-match-reminder[data-start-at], [data-start-at]');
+                            const startAtUtc = reminderBtn ? (reminderBtn.getAttribute('data-start-at') || '').trim() : '';
 
-                                const timeEl = el.querySelector('.stg-match-clock time, time');
-                                const hora = (
-                                    (timeEl && (timeEl.innerText || timeEl.textContent || timeEl.getAttribute('datetime') || '')) ||
-                                    ''
-                                ).trim();
+                            const timeEl = el.querySelector('.stg-match-clock time, time');
+                            const hora = (
+                                (timeEl && (timeEl.innerText || timeEl.textContent || timeEl.getAttribute('datetime') || '')) ||
+                                ''
+                            ).trim();
 
-                                const sportEl = el.querySelector('.stg-match-sport');
-                                const deporteDom = (sportEl ? (sportEl.innerText || sportEl.textContent) : '').replace(/\s+/g, ' ').trim();
+                            const sportEl = el.querySelector('.stg-match-sport');
+                            const deporteDom = (sportEl ? (sportEl.innerText || sportEl.textContent) : '').replace(/\s+/g, ' ').trim();
 
-                                const linkEl = el.querySelector('a.stg-match-event-link, .stg-match-title-row a, a[href*="/event/"]');
-                                let eventHref = '';
-                                for (const a of el.querySelectorAll('a[href]')) {
-                                    const h = (a.getAttribute('href') || '').trim();
-                                    if (h.includes('/event/') && !h.includes('createEventICS')) {
-                                        eventHref = a.href || h;
-                                        break;
-                                    }
+                            const linkEl = el.querySelector('a.stg-match-event-link, .stg-match-title-row a, a[href*="/event/"]');
+                            let eventHref = '';
+                            for (const a of el.querySelectorAll('a[href]')) {
+                                const h = (a.getAttribute('href') || '').trim();
+                                if (h.includes('/event/') && !h.includes('createEventICS')) {
+                                    eventHref = a.href || h;
+                                    break;
                                 }
-                                const evento = (
-                                    (linkEl && (linkEl.innerText || linkEl.textContent)) ||
-                                    (reminderBtn && reminderBtn.getAttribute('data-event-title')) ||
-                                    ''
-                                ).replace(/\s+/g, ' ').trim();
-
-                                const compEl = el.querySelector('.stg-match-competition');
-                                const competicion = (
-                                    (compEl && (compEl.innerText || compEl.textContent)) ||
-                                    el.getAttribute('data-league') ||
-                                    el.getAttribute('data-primary-league') ||
-                                    ''
-                                ).replace(/\s+/g, ' ').trim();
-
-                                let dayText = '';
-                                const groupEl = el.closest('section.stg-schedule-group, [data-day], [data-date], .date-group');
-                                if (groupEl) {
-                                    const attrDate = groupEl.getAttribute('data-day') || groupEl.getAttribute('data-date') || '';
-                                    const headingEl = groupEl.querySelector('h1, h2, h3, h4, .stg-schedule-heading, .stg-group-title');
-                                    const headingTxt = headingEl ? (headingEl.innerText || headingEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
-                                    dayText = attrDate || (dayPattern.test(headingTxt) ? headingTxt : '');
-                                }
-
-                                const canales = [];
-                                const seenCh = new Set();
-                                for (const st of el.querySelectorAll('.stg-match-stations .stg-station, .stg-station')) {
-                                    const img = st.querySelector('img');
-                                    const countryEl = st.querySelector('.stg-station-country');
-                                    const chName = (
-                                        st.getAttribute('title') ||
-                                        (img && (img.getAttribute('alt') || img.getAttribute('title'))) ||
-                                        ''
-                                    ).replace(/\s+/g, ' ').trim();
-                                    if (!chName) continue;
-
-                                    let countryCode = (countryEl ? (countryEl.innerText || countryEl.textContent) : '')
-                                        .replace(/\s+/g, ' ').trim().toUpperCase();
-                                    if (countryCode === 'GB') countryCode = 'UK';
-
-                                    const key = chName.toLowerCase() + '|' + countryCode;
-                                    if (!seenCh.has(key)) {
-                                        seenCh.add(key);
-                                        canales.push({ name: chName, country: countryCode });
-                                    }
-                                }
-
-                                out.push({
-                                    dayText,
-                                    startAtUtc,
-                                    hora,
-                                    deporteDom,
-                                    evento,
-                                    eventHref,
-                                    competicion,
-                                    canales
-                                });
                             }
-                            return out;
+                            if (eventHref) seenHref.add(eventHref);
+
+                            const evento = (
+                                (linkEl && (linkEl.innerText || linkEl.textContent)) ||
+                                (reminderBtn && reminderBtn.getAttribute('data-event-title')) ||
+                                ''
+                            ).replace(/\s+/g, ' ').trim();
+
+                            const compEl = el.querySelector('.stg-match-competition');
+                            const competicion = (
+                                (compEl && (compEl.innerText || compEl.textContent)) ||
+                                el.getAttribute('data-league') ||
+                                el.getAttribute('data-primary-league') ||
+                                ''
+                            ).replace(/\s+/g, ' ').trim();
+
+                            out.push({
+                                dayText: findGroupDayText(el),
+                                startAtUtc,
+                                hora,
+                                deporteDom,
+                                evento,
+                                eventHref,
+                                competicion,
+                                canales: collectStations(el)
+                            });
                         }
 
-                        let currentDayText = '';
-                        const nodes = document.querySelectorAll('div.row, h2, h3, h4, .dateHeader, .day-header, [class*="date"]');
-                        for (const el of nodes) {
-                            if (el.matches('div.row')) {
-                                const timeEl = el.querySelector('.main.time b, .main b');
-                                const inlineCols = el.querySelectorAll('.col-inline > div');
-                                if (!timeEl || inlineCols.length === 0) continue;
+                        if (out.length === 0) {
+                            let currentDayText = '';
+                            const nodes = document.querySelectorAll('div.row, h2, h3, h4, .dateHeader, .day-header, [class*="date"]');
+                            for (const el of nodes) {
+                                if (el.matches('div.row')) {
+                                    const timeEl = el.querySelector('.main.time b, .main b');
+                                    const inlineCols = el.querySelectorAll('.col-inline > div');
+                                    if (!timeEl || inlineCols.length === 0) continue;
 
-                                const hora = (timeEl.innerText || timeEl.textContent || '').trim();
-                                let eventHref = '';
-                                for (const a of el.querySelectorAll('a[href]')) {
-                                    const h = (a.getAttribute('href') || '').trim();
-                                    if (h.includes('/event/') && !h.includes('createEventICS')) {
-                                        eventHref = a.href || h;
-                                        break;
+                                    const hora = (timeEl.innerText || timeEl.textContent || '').trim();
+                                    let eventHref = '';
+                                    for (const a of el.querySelectorAll('a[href]')) {
+                                        const h = (a.getAttribute('href') || '').trim();
+                                        if (h.includes('/event/') && !h.includes('createEventICS')) {
+                                            eventHref = a.href || h;
+                                            break;
+                                        }
                                     }
-                                }
-                                const evento = (inlineCols[0]?.innerText || inlineCols[0]?.textContent || '').replace(/\s+/g, ' ').trim();
-                                const competicion = (inlineCols[1]?.innerText || inlineCols[1]?.textContent || '').replace(/\s+/g, ' ').trim();
+                                    if (eventHref) seenHref.add(eventHref);
 
-                                const channelImgs = el.querySelectorAll('.col-xs-4.mobile-normal img, img[data-src*="tvm-station"], img[src*="tvm-station"]');
-                                const canales = [];
-                                const seenCh = new Set();
-                                for (const img of channelImgs) {
-                                    const chName = (img.getAttribute('title') || img.getAttribute('alt') || '').replace(/\s+/g, ' ').trim();
-                                    const src = (img.getAttribute('data-src') || img.getAttribute('src') || '').toLowerCase();
-                                    if (!chName) continue;
-                                    let countryHint = '';
-                                    if (src.includes('tvm-station-pt-')) countryHint = 'PT';
-                                    else if (src.includes('tvm-station-fr-')) countryHint = 'FR';
-                                    else if (src.includes('tvm-station-uk-')) countryHint = 'UK';
-                                    else if (src.includes('tvm-station-es-')) countryHint = 'ES';
-                                    else if (src.includes('tvm-station-it-')) countryHint = 'IT';
-                                    else if (src.includes('tvm-station-de-')) countryHint = 'DE';
-                                    else if (src.includes('tvm-station-us-')) countryHint = 'US';
+                                    const evento = (inlineCols[0]?.innerText || inlineCols[0]?.textContent || '').replace(/\s+/g, ' ').trim();
+                                    const competicion = (inlineCols[1]?.innerText || inlineCols[1]?.textContent || '').replace(/\s+/g, ' ').trim();
 
-                                    const key = chName.toLowerCase() + '|' + countryHint;
-                                    if (!seenCh.has(key)) {
-                                        seenCh.add(key);
-                                        canales.push({ name: chName, country: countryHint });
+                                    out.push({
+                                        dayText: findGroupDayText(el) || currentDayText,
+                                        startAtUtc: '',
+                                        hora,
+                                        deporteDom: '',
+                                        evento,
+                                        eventHref,
+                                        competicion,
+                                        canales: collectStations(el)
+                                    });
+                                } else {
+                                    const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                                    if (txt && txt.length <= 50 && dayPattern.test(txt)) {
+                                        currentDayText = txt;
                                     }
-                                }
-
-                                out.push({
-                                    dayText: currentDayText,
-                                    startAtUtc: '',
-                                    hora,
-                                    deporteDom: '',
-                                    evento,
-                                    eventHref,
-                                    competicion,
-                                    canales
-                                });
-                            } else {
-                                const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-                                if (txt && txt.length <= 40 && dayPattern.test(txt)) {
-                                    currentDayText = txt;
                                 }
                             }
                         }
+
+                        for (const a of document.querySelectorAll('a[href*="/event/"]')) {
+                            const hRaw = (a.getAttribute('href') || '').trim();
+                            if (!hRaw || hRaw.includes('createEventICS')) continue;
+                            const absHref = a.href || hRaw;
+                            if (seenHref.has(absHref)) continue;
+
+                            let card = a;
+                            for (let lvl = 0; lvl < 6 && card && card.parentElement; lvl++) {
+                                const parent = card.parentElement;
+                                if (parent.querySelectorAll('a[href*="/event/"]').length > 1) break;
+                                card = parent;
+                            }
+                            if (card.classList && card.classList.contains('stg-adblock-over-limit')) continue;
+
+                            const titleTxt = (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim();
+                            const cardTxt = (card.innerText || card.textContent || titleTxt).replace(/\s+/g, ' ').trim();
+                            const tMatch = cardTxt.match(/\b(\d{1,2}:\d{2}(?:\s*(?:AM|PM))?)\b/i);
+                            if (!titleTxt && !tMatch) continue;
+
+                            seenHref.add(absHref);
+                            out.push({
+                                dayText: findGroupDayText(card),
+                                startAtUtc: '',
+                                hora: tMatch ? tMatch[1] : '',
+                                deporteDom: '',
+                                evento: titleTxt || cardTxt,
+                                eventHref: absHref,
+                                competicion: '',
+                                canales: collectStations(card)
+                            });
+                        }
+
                         return out;
                     }""")
 
@@ -719,12 +678,10 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
 
                         if event_url and "/event/" in event_url:
                             if event_url not in stations_cache:
-                                fetched_stations = _fetch_live_other_stations_via_request(
+                                fetched_stations = _fetch_all_event_stations_via_request(
                                     context.request, event_url, fallback_canales
                                 )
-                                if not fetched_stations and fallback_canales:
-                                    fetched_stations = fallback_canales
-                                stations_cache[event_url] = fetched_stations
+                                stations_cache[event_url] = fetched_stations or fallback_canales
                             canales = stations_cache[event_url]
                         else:
                             canales = fallback_canales
@@ -762,7 +719,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                         })
                         section_count += 1
 
-                    print(f"   -> [{section_label}] Eventos extraídos de sport-tv-guide.live: {section_count}")
+                    print(f"   -> [{section_label}] ({section_url}) Eventos extraídos de sport-tv-guide.live: {section_count}")
                 except Exception as e:
                     print(f"   [{section_label}] Error extrayendo {section_url}: {e}")
 

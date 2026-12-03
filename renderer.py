@@ -268,9 +268,6 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
                     "is_online": is_online,
                 })
 
-        if not raw_stg_channels:
-            continue
-
         stg_item = dict(stg)
         stg_item["canales"] = raw_stg_channels
         filtered_stg_events.append(stg_item)
