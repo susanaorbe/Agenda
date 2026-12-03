@@ -597,6 +597,19 @@ function linkAgendaChannelsToCdn() {
     });
 
     document.querySelectorAll('#futbolenlatvTable .stg-event-card').forEach(row => {
+        const channelsRow = row.querySelector('.stg-channels-row');
+        if (channelsRow) {
+            const buttons = Array.from(channelsRow.querySelectorAll('.stg-cdn-channel'));
+            if (buttons.length > 1) {
+                buttons.sort((a, b) => {
+                    const aNoUrl = a.classList.contains('channel-no-url') ? 1 : 0;
+                    const bNoUrl = b.classList.contains('channel-no-url') ? 1 : 0;
+                    return aNoUrl - bNoUrl;
+                });
+                buttons.forEach(btn => channelsRow.appendChild(btn));
+            }
+        }
+
         const source = row.getAttribute('data-source');
         if (source === 'futbolenlatv') {
             row.querySelectorAll('.tv-badge').forEach(badge => {
