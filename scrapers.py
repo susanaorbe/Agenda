@@ -344,6 +344,11 @@ def _parse_live_other_stations_html(html_text: str) -> list[dict]:
                 ("tvm-station-it-", "IT"),
                 ("tvm-station-de-", "DE"),
                 ("tvm-station-us-", "US"),
+                ("tvm-station-bg-", "BG"),
+                ("tvm-station-cy-", "CY"),
+                ("tvm-station-dk-", "DK"),
+                ("tvm-station-pl-", "PL"),
+                ("tvm-station-se-", "SE"),
             ):
                 if code_low in low_src:
                     country = code_up
@@ -391,10 +396,10 @@ def _extract_channels_from_live_other_stations(page, event_url: str, fallback_ch
             page.wait_for_load_state("networkidle", timeout=5000)
         except Exception:
             pass
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(600)
         dismiss_consent_banner(page)
         try:
-            page.wait_for_selector(".liveOtherStations", timeout=4000)
+            page.wait_for_selector(".liveOtherStations", timeout=4500)
         except Exception:
             pass
 
@@ -402,8 +407,14 @@ def _extract_channels_from_live_other_stations(page, event_url: str, fallback_ch
             const container = document.querySelector('.liveOtherStations');
             return container ? container.outerHTML : '';
         }""")
+        if not container_html:
+            print(f"   [STG-DIAG] Sin contenedor .liveOtherStations en navegador para {event_url}")
+            return fallback_channels
         clean_list = _parse_live_other_stations_html(container_html)
-        return clean_list if clean_list else fallback_channels
+        if not clean_list:
+            print(f"   [STG-DIAG] .liveOtherStations vacío en navegador para {event_url}")
+            return fallback_channels
+        return clean_list
     except Exception as e:
         print(f"   Aviso leyendo .liveOtherStations en {event_url}: {e}")
         return fallback_channels
@@ -417,6 +428,7 @@ def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_cha
     try:
         resp = req_ctx.get(event_url, timeout=15000)
         if not resp.ok:
+            print(f"   [STG-DIAG] HTTP {resp.status} en {event_url}")
             return fallback_channels
         clean_list = _parse_live_other_stations_html(resp.text())
         return clean_list if clean_list else fallback_channels
@@ -726,6 +738,11 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                 if not fetched_stations:
                                     fetched_stations = fallback_canales
                                 stations_cache[event_url] = fetched_stations
+                                if not stations_cache[event_url]:
+                                    print(
+                                        f"   [STG-DIAG] Evento sin canales en .liveOtherStations: "
+                                        f"{evento_raw} ({ev_date.isoformat()} {hora}) -> {event_url}"
+                                    )
                             canales = stations_cache[event_url]
                         else:
                             canales = fallback_canales

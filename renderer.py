@@ -276,6 +276,11 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
                 })
 
         if not raw_stg_channels:
+            if stg.get("canales"):
+                print(
+                    f"   [STG-NO-ONLINE-CH] Evento omitido sin match en channels.json: "
+                    f"{final_event} ({ev_d.isoformat()} {stg.get('hora', '')}) | canales={stg.get('canales')}"
+                )
             continue
 
         raw_stg_channels.sort(key=lambda ch: (0 if ch.get("has_player") else 1))
@@ -363,9 +368,6 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
 
             secciones_list = [str(s).strip() for s in (ev.get("secciones") or []) if str(s).strip()]
             safe_secciones_attr = escape(",".join(secciones_list), quote=True)
-            secciones_badge_html = "".join(
-                f'<span class="source-badge">{escape(sec)}</span>' for sec in secciones_list
-            )
 
             search_text = normalize_search_text(
                 " ".join(
@@ -415,7 +417,6 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
                 f'{date_badge_html}'
                 f'{safe_time}'
                 f'<span class="sport-tag">{safe_icon} {safe_sport}</span>'
-                f'{secciones_badge_html}'
                 f'{comp_html}'
                 f'<strong class="stg-event-title" style="color: #fff; font-size: 0.9rem;">{safe_event}</strong>'
                 f'</div>'
