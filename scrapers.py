@@ -167,42 +167,43 @@ def _login_sport_tv_guide_if_needed(page) -> None:
 
 
 def _extract_stg_detail_channels_playwright(page, event_url: str) -> list[str]:
-    """Abre la URL específica del evento con Playwright y extrae canales principales y emisiones."""
+    """Abre la URL específica del evento con Playwright y extrae solo los canales principales del evento."""
     if not event_url or "/event/" not in event_url:
         return []
     try:
         page.goto(event_url, timeout=25000, wait_until="domcontentloaded")
         try:
-            page.wait_for_selector(".stg-station, table tr", timeout=6000)
+            page.wait_for_selector(
+                ".stg-station, .liveOtherStations .stationLive, #channelInfo .station",
+                timeout=6000,
+            )
         except Exception:
             page.wait_for_timeout(1000)
 
         soup = BeautifulSoup(page.content(), "html.parser")
         channels: list[str] = []
 
-        for st in soup.select(".stg-station"):
-            cc_el = st.select_one(".stg-station-country")
-            cc = cc_el.get_text(" ", strip=True) if cc_el else ""
-            raw_title = (st.get("title") or "").strip()
-            if not raw_title:
-                img = st.select_one("img[alt]")
-                raw_title = (img.get("alt") or "").strip() if img else ""
-            formatted = _format_stg_channel(raw_title, cc)
-            if formatted and not is_excluded_channel(formatted) and formatted not in channels:
-                channels.append(formatted)
-
-        for tr in soup.select("table tr"):
-            cells = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)).strip() for c in tr.select("td, th")]
-            cells = [c for c in cells if c]
-            if len(cells) >= 2:
-                country_name = cells[0]
-                raw_ch_list = " ".join(cells[1:])
-                for item in re.split(r",\s*", raw_ch_list):
-                    item = item.strip()
-                    if item and len(item) <= 80:
-                        formatted = f"{item} ({country_name})" if country_name else item
-                        if not is_excluded_channel(formatted) and formatted not in channels:
-                            channels.append(formatted)
+        station_selectors = [
+            ".stg-match-stations .stg-station",
+            ".stg-station",
+            ".liveOtherStations .stationLive",
+            "#channelInfo .station",
+        ]
+        for sel in station_selectors:
+            for st in soup.select(sel):
+                if st.find_parent(id="fullGuide") or st.find_parent("table"):
+                    continue
+                cc_el = st.select_one(".stg-station-country")
+                cc = cc_el.get_text(" ", strip=True) if cc_el else ""
+                raw_title = (st.get("title") or "").strip()
+                if not raw_title:
+                    img = st.select_one("img[alt]")
+                    raw_title = (img.get("alt") or "").strip() if img else ""
+                if not raw_title:
+                    raw_title = re.sub(r"\s+", " ", st.get_text(" ", strip=True)).strip()
+                formatted = _format_stg_channel(raw_title, cc)
+                if formatted and not is_excluded_channel(formatted) and formatted not in channels:
+                    channels.append(formatted)
 
         return channels
     except Exception as exc:
@@ -212,7 +213,7 @@ def _extract_stg_detail_channels_playwright(page, event_url: str) -> list[str]:
 
 def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list[dict]:
     """Extrae eventos de My Leagues, Mis equipos y Mis Favoritos de sport-tv-guide.live usando Playwright,
-    incluyendo los canales principales y emisiones de la URL específica de cada evento."""
+    incluyendo trazas de diagnóstico [STG RAW/DROP/KEEP] y los canales principales de cada evento."""
     spain_tz = get_spain_timezone()
     if today_date is None:
         today_date = datetime.now(spain_tz).date()
@@ -261,8 +262,12 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                     continue
 
                 soup = BeautifulSoup(page.content(), "html.parser")
-                raw_cards = soup.select("section.stg-schedule-group > div.stg-match") or soup.select("div.stg-match")
-                print(f"   -> STG [{view_name}] ({page.url}): {len(raw_cards)} tarjetas .stg-match detectadas")
+                raw_cards = (
+                    soup.select("section.stg-schedule-group > div.stg-match")
+                    or soup.select("div.stg-match")
+                    or soup.select("[class*='match']")
+                )
+                print(f"   -> STG [{view_name}] ({page.url}): {len(raw_cards)} nodos candidatos detectados")
 
                 sections = soup.select("section.stg-schedule-group")
                 if not sections and raw_cards:
@@ -324,9 +329,16 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                             else (match_div.get("data-primary-league") or match_div.get("data-league") or "")
                         )
 
+                        print(
+                            f"[STG RAW] view={view_name} fecha={ev_date} hora={hora_clean} "
+                            f"deporte='{sport_raw}' comp='{comp_raw}' titulo='{title_raw}' url='{event_url}'"
+                        )
+
                         if contains_previo_or_previa(title_raw, comp_raw, sport_raw):
+                            print(f"[STG DROP] motivo=previo titulo='{title_raw}' comp='{comp_raw}' deporte='{sport_raw}'")
                             continue
                         if "warm up" in normalize_search_text(title_raw):
+                            print(f"[STG DROP] motivo=warmup titulo='{title_raw}' comp='{comp_raw}' deporte='{sport_raw}'")
                             continue
 
                         allowed, _, final_sport, final_icon, final_comp, final_event, comp_key = (
@@ -338,6 +350,7 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                             )
                         )
                         if not allowed:
+                            print(f"[STG DROP] motivo=rules titulo='{title_raw}' comp='{comp_raw}' deporte='{sport_raw}'")
                             continue
 
                         event_channels: list[str] = []
@@ -360,6 +373,11 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                                     event_channels.append(d_ch)
 
                         comp_label = normalize_competition_label(final_comp)
+                        print(
+                            f"[STG KEEP] fecha={ev_date} hora={hora_clean} "
+                            f"deporte='{final_sport}' comp='{comp_label}' evento='{final_event}' canales={event_channels}"
+                        )
+
                         dedup_key = (
                             ev_date.isoformat(),
                             hora_clean,
