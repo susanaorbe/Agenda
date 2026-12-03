@@ -266,7 +266,10 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
     else:
         for ev in futbolenlatv_events:
             tv_badges_list = []
-            is_stg_source = (ev.get("source") == "sport_tv_guide")
+            raw_source = str(ev.get("source") or "futbolenlatv").strip().lower()
+            if raw_source not in {"futbolenlatv", "fctv33", "sport_tv_guide"}:
+                raw_source = "futbolenlatv"
+            is_stg_source = (raw_source == "sport_tv_guide")
             for channel in ev["tv_list"]:
                 safe_channel = escape(str(channel), quote=True)
                 if is_stg_source:
@@ -323,14 +326,14 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
             safe_timestamp = str(event_timestamp)
             safe_date_str = escape(ev_date.isoformat(), quote=True)
             safe_sport_key = escape(clean_key(ev["deporte"]), quote=True)
-            safe_source = escape(clean_key(ev.get("source", "futbolenlatv")), quote=True)
+            safe_source = escape(raw_source, quote=True)
             safe_comp_key = escape(str(ev.get("comp_key", "")), quote=True)
             safe_icon = escape(str(ev["icono"]))
             safe_sport = escape(str(ev["deporte"]))
             safe_competition = escape(normalize_competition_label(str(ev["competicion"])))
             safe_event = escape(str(ev["evento"]))
 
-            is_fav_ev = bool(ev["is_filtered"]) and (ev.get("source") == "futbolenlatv")
+            is_fav_ev = bool(ev["is_filtered"]) and (raw_source == "futbolenlatv")
             is_filtered_str = str(is_fav_ev).lower()
             is_configured_str = str(ev["is_configured"]).lower()
 
