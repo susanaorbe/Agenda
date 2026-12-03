@@ -129,7 +129,6 @@ def _format_stg_channel(raw_name: str, country_code: str = "") -> str:
     txt = re.sub(r"\s+", " ", str(raw_name or "")).strip()
     if not txt:
         return ""
-    # Elimina sufijos de descripción de emisión tras " - Live:" o similar
     txt = re.sub(r"\s+-\s+Live:.*$", "", txt, flags=re.IGNORECASE).strip()
     cc = re.sub(r"\s+", " ", str(country_code or "")).strip().upper()
     if cc and f"[{cc}]" not in txt.upper():
@@ -142,28 +141,45 @@ def _clean_stg_card_channel_name(raw_name: str) -> str:
     txt = _format_stg_channel(raw_name)
     if not txt:
         return ""
-    # Unifica separadores tipo "·" o "/" o paréntesis/corchetes redundantes sin perder código de país
     txt = re.sub(r"\s*[·/]+\s*", " ", txt)
     txt = re.sub(r"\s+", " ", txt).strip()
     return txt
 
 
+def _prioritize_ficha_channel(channels: list[str]) -> list[str]:
+    """Coloca el canal 'Ficha' (o 'Ficha [CC]') en primera posición si está presente."""
+    ficha_items: list[str] = []
+    other_items: list[str] = []
+    for ch in channels:
+        norm = normalize_search_text(ch)
+        if norm == "ficha" or norm.startswith("ficha "):
+            ficha_items.append(ch)
+        else:
+            other_items.append(ch)
+    return ficha_items + other_items
+
+
 def _login_sport_tv_guide_if_needed(page, target_url: str) -> None:
-    """Inicia sesión en sport-tv-guide.live si hay credenciales configuradas y formulario o botón de acceso."""
+    """Inicia sesión en sport-tv-guide.live si hay credenciales configuradas y registra traza de diagnóstico."""
     user = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
     password = (os.environ.get("SPORT_TV_GUIDE_PASS") or "").strip()
+    print(
+        f"[STG LOGIN] creds_presentes={bool(user and password)} user_len={len(user)} url_inicial={page.url}"
+    )
     if not user or not password:
+        print("[STG LOGIN] omitido: faltan SPORT_TV_GUIDE_USER o SPORT_TV_GUIDE_PASS")
         return
 
     try:
-        # Si hay un botón o enlace visible para abrir login/cuenta cuando aún no hay input de contraseña
         pass_input = page.locator('input[type="password"]').first
         if pass_input.count() == 0:
             login_trigger = page.locator(
                 'a[href*="login"], button:has-text("Iniciar sesión"), button:has-text("Entrar"), '
                 'button:has-text("Log in"), button:has-text("Sign in"), a:has-text("Iniciar sesión"), a:has-text("Log in")'
             ).first
-            if login_trigger.count() > 0:
+            trigger_count = login_trigger.count()
+            print(f"[STG LOGIN] pass_input_inicial=0 trigger_count={trigger_count}")
+            if trigger_count > 0:
                 login_trigger.click()
                 page.wait_for_timeout(1000)
 
@@ -171,8 +187,11 @@ def _login_sport_tv_guide_if_needed(page, target_url: str) -> None:
             'input[type="email"], input[name*="user" i], input[name*="login" i], input[name*="email" i], input[type="text"]'
         ).first
         pass_input = page.locator('input[type="password"]').first
+        u_cnt = user_input.count()
+        p_cnt = pass_input.count()
+        print(f"[STG LOGIN] campos_detectados user_input={u_cnt} pass_input={p_cnt}")
 
-        if user_input.count() > 0 and pass_input.count() > 0:
+        if u_cnt > 0 and p_cnt > 0:
             user_input.fill(user)
             pass_input.fill(password)
             submit_btn = page.locator(
@@ -180,30 +199,40 @@ def _login_sport_tv_guide_if_needed(page, target_url: str) -> None:
                 'button:has-text("Entrar"), button:has-text("Log in"), button:has-text("Sign in")'
             ).first
             if submit_btn.count() > 0:
+                print("[STG LOGIN] enviando formulario mediante botón submit")
                 submit_btn.click()
             else:
+                print("[STG LOGIN] enviando formulario mediante Enter")
                 pass_input.press("Enter")
             page.wait_for_timeout(1800)
             try:
                 page.wait_for_load_state("networkidle", timeout=7000)
             except Exception:
                 pass
+            print(f"[STG LOGIN] url_tras_login={page.url}")
             if page.url.rstrip("/") != target_url.rstrip("/"):
                 page.goto(target_url, timeout=30000, wait_until="domcontentloaded")
                 page.wait_for_timeout(1200)
+                print(f"[STG LOGIN] url_tras_volver_a_objetivo={page.url}")
+        else:
+            print("[STG LOGIN] no se encontró formulario de login visible (posible sesión ya activa o ruta distinta)")
     except Exception as exc:
-        print(f"Aviso en login de Sport TV Guide: {exc}")
+        print(f"[STG LOGIN] error durante login: {exc}")
 
 
 def _extract_stg_card_channels(match_div) -> list[str]:
-    """Extrae exclusivamente los canales visibles en la tarjeta del evento dentro del listado."""
+    """Extrae exclusivamente los canales visibles en la tarjeta del evento dentro del listado,
+    priorizando 'Ficha' en primer lugar."""
     channels: list[str] = []
     seen_keys: set[str] = set()
 
-    station_nodes = match_div.select(".stg-match-stations .stg-station, .stg-station, .stg-match-channels a, .stg-match-channels span")
+    station_nodes = match_div.select(
+        ".stg-match-stations .stg-station, .stg-station, .stg-match-channels a, .stg-match-channels span"
+    )
     if not station_nodes:
-        # Fallback: buscar botones/enlaces/imágenes de cadenas dentro del bloque de canales de la tarjeta
-        station_nodes = match_div.select("[class*='station'] img[alt], [class*='channel'] img[alt], a[href*='/channel/'], a[href*='/tv/']")
+        station_nodes = match_div.select(
+            "[class*='station'] img[alt], [class*='channel'] img[alt], a[href*='/channel/'], a[href*='/tv/']"
+        )
 
     for node in station_nodes:
         if node.find_parent(id="fullGuide") or node.find_parent("table"):
@@ -231,12 +260,12 @@ def _extract_stg_card_channels(match_div) -> list[str]:
             seen_keys.add(norm_key)
             channels.append(cleaned)
 
-    return channels
+    return _prioritize_ficha_channel(channels)
 
 
 def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list[dict]:
     """Extrae eventos de My Leagues, Mis equipos y Mis Favoritos de sport-tv-guide.live usando Playwright,
-    mostrando únicamente los canales de la tarjeta del listado y registrando trazas [STG RAW/DROP/KEEP]."""
+    mostrando únicamente los canales de la tarjeta del listado con 'Ficha' primero y registrando trazas."""
     spain_tz = get_spain_timezone()
     if today_date is None:
         today_date = datetime.now(spain_tz).date()
@@ -287,6 +316,22 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                     or soup.select("div.stg-match")
                 )
                 print(f"   -> STG [{view_name}] ({page.url}): {len(raw_cards)} tarjetas .stg-match detectadas")
+
+                if view_name == "my_teams":
+                    matches_mb = [
+                        re.sub(r"\s+", " ", c.get_text(" ", strip=True)).strip()
+                        for c in raw_cards
+                        if any(tok in normalize_search_text(c.get_text(" ", strip=True)) for tok in ("madrid", "barcelona"))
+                    ]
+                    print(
+                        f"[STG MY_TEAMS SEARCH] madrid_o_barcelona_en_tarjetas={len(matches_mb)} "
+                        f"muestras={matches_mb[:5]}"
+                    )
+                    body_norm = normalize_search_text(soup.get_text(" ", strip=True))
+                    print(
+                        f"[STG MY_TEAMS BODY] tiene_madrid={'madrid' in body_norm} "
+                        f"tiene_barcelona={'barcelona' in body_norm} tiene_euroleague={'euroleague' in body_norm or 'euroliga' in body_norm}"
+                    )
 
                 sections = soup.select("section.stg-schedule-group")
                 if not sections and raw_cards:
@@ -395,6 +440,7 @@ def fetch_sport_tv_guide_favorite_events(today_date: date | None = None) -> list
                                 if k and k not in existing_keys:
                                     existing_keys.add(k)
                                     existing["tv_list"].append(ch)
+                            existing["tv_list"] = _prioritize_ficha_channel(existing["tv_list"])
                             if view_name not in existing["stg_views"]:
                                 existing["stg_views"].append(view_name)
                             if not existing.get("event_url") and event_url:
@@ -457,7 +503,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
     base_url = f"https://{domain}"
     target_url = f"{base_url}/es?ptst=1"
 
-    time_re = re.compile(r"\b(\d{1,2}):(\d{2})\b")
+    time_re = re.compile(r"(\d{1,2}):(\d{2})")
 
     def is_event_detail_url(href: str) -> bool:
         parsed = urlparse(href)
@@ -641,7 +687,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                         if has_explicit_past_marker:
                             return today_date - timedelta(days=1), extracted_t
 
-                        dm_match = re.search(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](20\d{2}))?\b", card_text)
+                        dm_match = re.search(r"(\d{1,2})[/-](\d{1,2})(?:[/-](20\d{2}))?", card_text)
                         if dm_match:
                             try:
                                 d_val, m_val = int(dm_match.group(1)), int(dm_match.group(2))
@@ -653,7 +699,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                                 pass
 
                         txt_date_match = re.search(
-                            r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\b|\b([a-z]{3,10})\s+(\d{1,2})\b",
+                            r"(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})|([a-z]{3,10})\s+(\d{1,2})",
                             text_norm,
                         )
                         if txt_date_match:
@@ -675,7 +721,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                         if _has_whole_word(text_norm, ["manana", "tomorrow"]):
                             return today_date + timedelta(days=1), extracted_t
 
-                        iso_text_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", card_text)
+                        iso_text_match = re.search(r"(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", card_text)
                         if iso_text_match:
                             try:
                                 y, m, d = int(iso_text_match.group(1)), int(iso_text_match.group(2)), int(iso_text_match.group(3))
@@ -693,7 +739,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                         )
                         time_attrs_blob = " | ".join(time_attr_pairs)
 
-                        iso_attr_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", time_attrs_blob)
+                        iso_attr_match = re.search(r"(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", time_attrs_blob)
                         if iso_attr_match:
                             try:
                                 y, m, d = int(iso_attr_match.group(1)), int(iso_attr_match.group(2)), int(iso_attr_match.group(3))
@@ -705,7 +751,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             except ValueError:
                                 pass
 
-                        ts_match = re.search(r"\b(1[7-9]\d{8}|2\d{9})(\d{3})?\b", time_attrs_blob)
+                        ts_match = re.search(r"(1[7-9]\d{8}|2\d{9})(\d{3})?", time_attrs_blob)
                         if ts_match:
                             try:
                                 ts_sec = int(ts_match.group(1))
