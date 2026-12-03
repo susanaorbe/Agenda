@@ -275,13 +275,11 @@ def generate_html(futbolenlatv_events, sport_tv_guide_events=None):
                     "has_player": is_online,
                 })
 
-        if not raw_stg_channels:
-            if stg.get("canales"):
-                print(
-                    f"   [STG-NO-ONLINE-CH] Evento omitido sin match en channels.json: "
-                    f"{final_event} ({ev_d.isoformat()} {stg.get('hora', '')}) | canales={stg.get('canales')}"
-                )
-            continue
+        if not any(ch.get("is_online") for ch in raw_stg_channels):
+            print(
+                f"   [STG-NO-ONLINE-CH] Evento conservado sin canal online en channels.json: "
+                f"{final_event} ({ev_d.isoformat()} {stg.get('hora', '')}) | canales={stg.get('canales')}"
+            )
 
         raw_stg_channels.sort(key=lambda ch: (0 if ch.get("has_player") else 1))
 

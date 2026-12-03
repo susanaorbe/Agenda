@@ -383,6 +383,13 @@ def _parse_live_other_stations_html(html_text: str) -> list[dict]:
     """Extrae únicamente los canales principales mostrados en la ficha del evento (.liveOtherStations)."""
     soup = BeautifulSoup(html_text or "", "html.parser")
     containers = soup.find_all(class_="liveOtherStations")
+    if not containers:
+        containers = [
+            node for node in soup.find_all(["div", "section", "ul"])
+            if not node.find_parent(["nav", "header", "footer"])
+            and any("station" in c.lower() for c in (node.get("class") or []))
+            and node.get("id") != "fullGuide"
+        ]
     merged: list[dict] = []
     for container in containers:
         if not container.find_parent(["nav", "header", "footer"]):
@@ -638,6 +645,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                     page_total = len(raw_items)
                     page_new = 0
                     page_repeated = 0
+                    page_rejected = 0
 
                     for item in raw_items:
                         evento_raw = re.sub(r"[\s\u00a0\u200b\ufeff]+", " ", str(item.get("evento", ""))).strip()
@@ -703,6 +711,11 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                             )
                         )
                         if not allowed:
+                            page_rejected += 1
+                            print(
+                                f"   [STG-REJECTED][{section_label}] {ev_date.isoformat()} {hora} | "
+                                f"sport='{deporte_dom}' | comp='{competicion_raw}' | ev='{evento_raw}'"
+                            )
                             continue
 
                         fallback_canales = _merge_unique_stations(item.get("canales") or [])
@@ -715,6 +728,11 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                             canales = stations_cache[event_url] or fallback_canales
                         else:
                             canales = fallback_canales
+
+                        print(
+                            f"   [STG-EVENT][{section_label}] {ev_date.isoformat()} {hora} | "
+                            f"{final_sport} ({final_comp}) -> {final_event} | canales={canales}"
+                        )
 
                         dedup_key = (
                             ev_date.isoformat(),
@@ -756,7 +774,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
 
                     print(
                         f"   -> [{section_label}] Eventos en la página: {page_total} | "
-                        f"nuevos: {page_new} | repetidos: {page_repeated}"
+                        f"nuevos: {page_new} | repetidos: {page_repeated} | rechazados: {page_rejected}"
                     )
                 except Exception as e:
                     print(f"   [{section_label}] Error extrayendo {section_url}: {e}")
