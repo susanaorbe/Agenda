@@ -135,6 +135,10 @@ function cleanStr(str) {
         .trim();
 }
 
+function normalizeSourceKey(val) {
+    return cleanStr(val).replace(/_/g, ' ');
+}
+
 function normalizeTimeQuery(rawQuery) {
     const q = (rawQuery || '').toLowerCase().trim();
     if (!q) return '';
@@ -322,7 +326,7 @@ function updateStatsForActiveView() {
                 const tr = trs[i];
                 if (tr.id === 'dynamicEmptyState') continue;
                 const isFiltered = tr.getAttribute('data-filtered') === 'true';
-                const source = cleanStr(tr.getAttribute('data-source'));
+                const source = normalizeSourceKey(tr.getAttribute('data-source'));
                 if (isFiltered && source === 'futbolenlatv') {
                     initialFavs++;
                 }
@@ -340,7 +344,7 @@ function updateStatsForActiveView() {
 
         const checkedSources = new Set();
         document.querySelectorAll('.source-chk:checked').forEach(chk => {
-            checkedSources.add(cleanStr(chk.value));
+            checkedSources.add(normalizeSourceKey(chk.value));
         });
 
         const checkedSports = new Set();
@@ -353,7 +357,7 @@ function updateStatsForActiveView() {
             if (tr.id === 'dynamicEmptyState') continue;
 
             const rowSlot = cleanStr(tr.getAttribute('data-slot'));
-            const source = cleanStr(tr.getAttribute('data-source'));
+            const source = normalizeSourceKey(tr.getAttribute('data-source'));
             const sport = cleanStr(tr.getAttribute('data-sport'));
             const rowDate = tr.getAttribute('data-date');
             const isToday = (rowDate === TODAY_DATE_STR);
@@ -598,7 +602,7 @@ function linkAgendaChannelsToCdn() {
     });
 
     document.querySelectorAll('#futbolenlatvTable .stg-event-card').forEach(row => {
-        const source = row.getAttribute('data-source');
+        const source = normalizeSourceKey(row.getAttribute('data-source'));
         if (source === 'futbolenlatv') {
             row.querySelectorAll('.tv-badge').forEach(badge => {
                 badge.removeAttribute('href');
@@ -841,7 +845,7 @@ function applyFilters() {
     if (currentActiveView === 'futbolenlatv') {
         const checkedSources = new Set();
         document.querySelectorAll('.source-chk:checked').forEach(chk => {
-            checkedSources.add(cleanStr(chk.value));
+            checkedSources.add(normalizeSourceKey(chk.value));
         });
 
         const checkedSports = new Set();
@@ -857,7 +861,7 @@ function applyFilters() {
         for (const tr of trs) {
             const rowSlot = cleanStr(tr.getAttribute('data-slot'));
             const isFiltered = tr.getAttribute('data-filtered') === 'true';
-            const source = cleanStr(tr.getAttribute('data-source'));
+            const source = normalizeSourceKey(tr.getAttribute('data-source'));
             const sport = cleanStr(tr.getAttribute('data-sport'));
             const rowDate = tr.getAttribute('data-date');
 
