@@ -31,19 +31,19 @@
                 <div><div class="lbl">Favoritos</div><div class="val" style="color:#a78bfa">0</div></div><div style="font-size:1.1rem">📌</div>
             </div>
             <div class="stat-card" id="card-madrugada" onclick="setFilter('madrugada')">
-                <div><div class="lbl">00:00 - 06:59</div><div class="val" style="color:#60a5fa">0</div></div><div style="font-size:1.1rem">💤</div>
+                <div><div class="lbl">00:00 - 06:59</div><div class="val" style="color:#60a5fa">{MADRUGADA_CNT}</div></div><div style="font-size:1.1rem">💤</div>
             </div>
             <div class="stat-card" id="card-manana" onclick="setFilter('manana')">
-                <div><div class="lbl">07:00 - 12:59</div><div class="val" style="color:#fbbf24">0</div></div><div style="font-size:1.1rem">☀️</div>
+                <div><div class="lbl">07:00 - 12:59</div><div class="val" style="color:#fbbf24">{MANANA_CNT}</div></div><div style="font-size:1.1rem">☀️</div>
             </div>
             <div class="stat-card" id="card-tarde" onclick="setFilter('tarde')">
-                <div><div class="lbl">13:00 - 20:29</div><div class="val" style="color:#f97316">0</div></div><div style="font-size:1.1rem">🌇</div>
+                <div><div class="lbl">13:00 - 20:29</div><div class="val" style="color:#f97316">{TARDE_CNT}</div></div><div style="font-size:1.1rem">🌇</div>
             </div>
             <div class="stat-card" id="card-noche" onclick="setFilter('noche')">
-                <div><div class="lbl">20:30 - 23:59</div><div class="val" style="color:#a78bfa">0</div></div><div style="font-size:1.1rem">🌙</div>
+                <div><div class="lbl">20:30 - 23:59</div><div class="val" style="color:#a78bfa">{NOCHE_CNT}</div></div><div style="font-size:1.1rem">🌙</div>
             </div>
             <div class="stat-card" id="card-proximamente" onclick="setFilter('proximamente')">
-                <div><div class="lbl">Próximamente</div><div class="val">0</div></div><div style="font-size:1.1rem">📅</div>
+                <div><div class="lbl">Próximamente</div><div class="val">{TOTAL_CNT}</div></div><div style="font-size:1.1rem">📅</div>
             </div>
         </div>
 
@@ -63,7 +63,7 @@
                     <div class="comp-checkboxes" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
                         <label><input type="checkbox" class="source-chk" id="chk-futbolenlatv" value="futbolenlatv" checked onchange="handleSourceChange('futbolenlatv')"> FUTBOLENLATV</label>
                         <label><input type="checkbox" class="source-chk" id="chk-fctv33" value="fctv33" checked onchange="handleSourceChange('fctv33')"> FCTV33</label>
-                        <label><input type="checkbox" class="source-chk" id="chk-cdnlive" value="cdnlive" checked onchange="handleSourceChange('cdnlive')"> SPORT TV GUIDE</label>
+                        <label><input type="checkbox" class="source-chk" id="chk-sporttvguide" value="sport_tv_guide" checked onchange="handleSourceChange('sport_tv_guide')"> SPORT TV GUIDE</label>
                     </div>
                 </div>
             </div>
