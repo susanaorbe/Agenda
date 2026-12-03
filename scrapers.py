@@ -17,10 +17,12 @@ from config import (
     SPORT_TV_GUIDE_LOGIN_URL,
     TAPLINK_URL,
     WIDGET_URL,
+    clean_channel_display_name,
     clean_time,
     contains_previo_or_previa,
     create_http_session,
     get_spain_timezone,
+    is_excluded_channel,
     normalize_search_text,
 )
 from rules import (
@@ -115,6 +117,8 @@ _COUNTRY_ALIASES = {
     "BE": "BE",
     "BELGIUM": "BE",
     "BELGICA": "BE",
+    "MUNDO": "WORLD",
+    "WORLD": "WORLD",
 }
 
 
@@ -319,15 +323,30 @@ def _infer_sport_icon_from_label(sport_label: str, fallback_icon: str = "🏅") 
     return (clean_lbl.upper() if clean_lbl else "DEPORTE"), fallback_icon
 
 
-def _parse_live_other_stations_html(html_text: str) -> list[dict]:
-    """Extrae canales exclusivamente desde el contenedor .liveOtherStations en HTML."""
-    soup = BeautifulSoup(html_text or "", "html.parser")
-    container = soup.select_one(".liveOtherStations")
+def _merge_unique_stations(stations: list[dict]) -> list[dict]:
+    """Normaliza, filtra canales excluidos y deduplica manteniendo el orden."""
+    clean_list: list[dict] = []
+    seen_clean: set[tuple[str, str]] = set()
+    for c in stations or []:
+        name, country = _split_station_and_country(c.get("name", ""), c.get("country", ""))
+        if not name or len(name) > 80:
+            continue
+        name = clean_channel_display_name(name)
+        if not name or is_excluded_channel(name):
+            continue
+        key = (normalize_search_text(name), country)
+        if key not in seen_clean:
+            seen_clean.add(key)
+            clean_list.append({"name": name, "country": country})
+    return clean_list
+
+
+def _parse_stations_from_node(container) -> list[dict]:
+    """Extrae lista de canales {'name', 'country'} a partir de un nodo HTML."""
     if not container:
         return []
 
-    clean_list = []
-    seen_clean = set()
+    raw_items: list[dict] = []
 
     def _add_station(raw_name: str, raw_country: str = "", img_src: str = "") -> None:
         name, country = _split_station_and_country(raw_name, raw_country)
@@ -353,12 +372,11 @@ def _parse_live_other_stations_html(html_text: str) -> list[dict]:
                 if code_low in low_src:
                     country = code_up
                     break
-        dedup_k = (name.lower(), country)
-        if dedup_k not in seen_clean:
-            seen_clean.add(dedup_k)
-            clean_list.append({"name": name, "country": country})
+        raw_items.append({"name": name, "country": country})
 
-    for el in container.select(".stg-station, a, li, .station-item, [title]"):
+    for el in container.select(".stg-station, .stationLive, a, li, .station-item, [title]"):
+        if el.find_parent(["nav", "header", "footer", "form"]):
+            continue
         img = el.find("img")
         country_el = el.select_one(".stg-station-country, .country, .flag-code")
         img_title = (img.get("title") or "") if img else ""
@@ -374,24 +392,100 @@ def _parse_live_other_stations_html(html_text: str) -> list[dict]:
         country_text = country_el.get_text(" ", strip=True) if country_el else ""
         _add_station(name, country_text, img_src)
 
-    if not clean_list:
+    if not raw_items:
         for img in container.find_all("img"):
+            if img.find_parent(["nav", "header", "footer", "form"]):
+                continue
             _add_station(
                 img.get("title") or img.get("alt") or "",
                 "",
                 img.get("data-src") or img.get("src") or "",
             )
 
-    return clean_list
+    return _merge_unique_stations(raw_items)
 
 
-def _extract_channels_from_live_other_stations(page, event_url: str, fallback_channels: list[dict]) -> list[dict]:
-    """Abre la URL del evento en el navegador y extrae los canales exclusivamente de .liveOtherStations."""
+def _parse_full_guide_table(soup: BeautifulSoup) -> list[dict]:
+    """Extrae TODOS los canales de la tabla #fullGuide de la ficha del evento."""
+    table = soup.find("table", id="fullGuide") or soup.select_one("table#fullGuide, #fullGuide table")
+    if not table:
+        return []
+
+    extracted: list[dict] = []
+    for row in table.select("tr"):
+        cells = row.find_all(["td", "th"])
+        if len(cells) < 2:
+            continue
+
+        country_cell = cells[0]
+        channels_cell = cells[1]
+
+        flag_img = country_cell.find("img")
+        country_raw = country_cell.get_text(" ", strip=True)
+        if not country_raw and flag_img:
+            country_raw = flag_img.get("alt") or flag_img.get("title") or ""
+        country_code = _normalize_country_code(country_raw)
+
+        # Extraer canales individuales o separados por coma/barra/salto de línea
+        channel_links = channels_cell.find_all(["a", "span", "li"])
+        candidate_names: list[str] = []
+        if channel_links:
+            for node in channel_links:
+                txt = re.sub(r"\s+", " ", node.get_text(" ", strip=True) or "").strip()
+                if txt and txt != ",":
+                    for part in re.split(r"\s*,\s*|\s*\|\s*", txt):
+                        part_clean = part.strip().strip(",").strip()
+                        if part_clean:
+                            candidate_names.append(part_clean)
+
+        if not candidate_names:
+            raw_ch_text = channels_cell.get_text("\n", strip=True)
+            for line in raw_ch_text.splitlines():
+                for part in re.split(r"\s*,\s*|\s*\|\s*", line):
+                    part_clean = part.strip().strip(",").strip()
+                    if part_clean:
+                        candidate_names.append(part_clean)
+
+        for ch_name in candidate_names:
+            extracted.append({"name": ch_name, "country": country_code})
+
+    return _merge_unique_stations(extracted)
+
+
+def _parse_event_detail_stations_html(html_text: str) -> list[dict]:
+    """Extrae todos los canales de la ficha del evento (#fullGuide + .liveOtherStations)."""
+    soup = BeautifulSoup(html_text or "", "html.parser")
+    merged: list[dict] = []
+
+    full_guide_channels = _parse_full_guide_table(soup)
+    merged.extend(full_guide_channels)
+
+    live_other = soup.select_one(".liveOtherStations")
+    if live_other:
+        merged.extend(_parse_stations_from_node(live_other))
+
+    if not merged:
+        for alt_sel in (
+            ".stg-event-stations, .stg-stations, .event-stations, .stations-list, "
+            ".broadcast-stations, .tv-channels, .channels-list, [class*='station' i]"
+        ):
+            alt_node = soup.select_one(alt_sel)
+            if alt_node and not alt_node.find_parent(["nav", "header", "footer"]):
+                parsed = _parse_stations_from_node(alt_node)
+                if parsed:
+                    merged.extend(parsed)
+                    break
+
+    return _merge_unique_stations(merged)
+
+
+def _extract_channels_from_event_page(page, event_url: str, fallback_channels: list[dict]) -> list[dict]:
+    """Abre la URL del evento en el navegador y extrae todos los canales (#fullGuide y demás bloques)."""
     if not event_url or "/event/" not in event_url:
-        return fallback_channels
+        return _merge_unique_stations(fallback_channels)
 
     try:
-        page.goto(event_url, timeout=20000, wait_until="domcontentloaded")
+        page.goto(event_url, timeout=22000, wait_until="domcontentloaded")
         try:
             page.wait_for_load_state("networkidle", timeout=5000)
         except Exception:
@@ -399,48 +493,39 @@ def _extract_channels_from_live_other_stations(page, event_url: str, fallback_ch
         page.wait_for_timeout(600)
         dismiss_consent_banner(page)
         try:
-            page.wait_for_selector(".liveOtherStations", timeout=4500)
+            page.wait_for_selector("#fullGuide, .liveOtherStations, [class*='station' i]", timeout=4500)
         except Exception:
             pass
 
-        container_html = page.evaluate(r"""() => {
-            const container = document.querySelector('.liveOtherStations');
-            return container ? container.outerHTML : '';
-        }""")
-        if not container_html:
-            print(f"   [STG-DIAG] Sin contenedor .liveOtherStations en navegador para {event_url}")
-            return fallback_channels
-        clean_list = _parse_live_other_stations_html(container_html)
-        if not clean_list:
-            print(f"   [STG-DIAG] .liveOtherStations vacío en navegador para {event_url}")
-            return fallback_channels
-        return clean_list
+        html_content = page.content()
+        clean_list = _parse_event_detail_stations_html(html_content)
+        return clean_list if clean_list else _merge_unique_stations(fallback_channels)
     except Exception as e:
-        print(f"   Aviso leyendo .liveOtherStations en {event_url}: {e}")
-        return fallback_channels
+        print(f"   Aviso leyendo canales en {event_url}: {e}")
+        return _merge_unique_stations(fallback_channels)
 
 
-def _fetch_live_other_stations_via_request(req_ctx, event_url: str, fallback_channels: list[dict]) -> list[dict]:
-    """Obtiene los canales de .liveOtherStations mediante petición HTTP en el contexto de Playwright."""
+def _fetch_event_channels_via_request(req_ctx, event_url: str, fallback_channels: list[dict]) -> list[dict]:
+    """Obtiene todos los canales de la ficha del evento mediante petición HTTP en el contexto autenticado."""
     if not event_url or "/event/" not in event_url:
-        return fallback_channels
+        return _merge_unique_stations(fallback_channels)
 
     try:
         resp = req_ctx.get(event_url, timeout=15000)
         if not resp.ok:
-            print(f"   [STG-DIAG] HTTP {resp.status} en {event_url}")
-            return fallback_channels
-        clean_list = _parse_live_other_stations_html(resp.text())
-        return clean_list if clean_list else fallback_channels
+            return _merge_unique_stations(fallback_channels)
+        clean_list = _parse_event_detail_stations_html(resp.text())
+        return clean_list if clean_list else _merge_unique_stations(fallback_channels)
     except Exception as e:
-        print(f"   Aviso leyendo .liveOtherStations (request) en {event_url}: {e}")
-        return fallback_channels
+        print(f"   Aviso leyendo canales (request) en {event_url}: {e}")
+        return _merge_unique_stations(fallback_channels)
 
 
 def fetch_sport_tv_guide_favorite_events() -> list[dict]:
     """
-    Inicia sesión en sport-tv-guide.live y extrae los eventos de las páginas configuradas
-    con sus canales de .liveOtherStations, desduplicando globalmente y acumulando secciones.
+    Inicia sesión en sport-tv-guide.live y extrae TODOS los eventos de Mis ligas,
+    Mis equipos y Mis favoritos, entrando en la ficha de cada evento para obtener
+    todos sus canales disponibles.
     """
     username = (os.environ.get("SPORT_TV_GUIDE_USER") or "").strip()
     password = os.environ.get("SPORT_TV_GUIDE_PASS") or ""
@@ -529,7 +614,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                     prev_count = 0
                     prev_height = 0
                     unchanged_rounds = 0
-                    for _ in range(15):
+                    for _ in range(25):
                         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
                         try:
                             page.wait_for_load_state("networkidle", timeout=5000)
@@ -593,6 +678,15 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     ''
                                 ).replace(/\s+/g, ' ').trim();
 
+                                const canales = [];
+                                for (const st of el.querySelectorAll('.stg-station, .stg-match-station, [class*="station" i]')) {
+                                    const img = st.querySelector('img');
+                                    const cEl = st.querySelector('.stg-station-country, .country, .flag-code');
+                                    const nm = (st.getAttribute('title') || (img && (img.getAttribute('title') || img.getAttribute('alt'))) || st.innerText || st.textContent || '').replace(/\s+/g, ' ').trim();
+                                    const ct = (cEl ? (cEl.innerText || cEl.textContent) : '').replace(/\s+/g, ' ').trim();
+                                    if (nm) canales.push({ name: nm, country: ct });
+                                }
+
                                 let dayText = '';
                                 const groupEl = el.closest('section.stg-schedule-group, [data-day], [data-date], .date-group');
                                 if (groupEl) {
@@ -610,7 +704,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     evento,
                                     eventHref,
                                     competicion,
-                                    canales: []
+                                    canales
                                 });
                             }
                             return out;
@@ -715,39 +809,21 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                                     except ValueError:
                                         ev_date = today_date
 
-                        fallback_canales = []
-                        seen_fb = set()
-                        for c in (item.get("canales") or []):
-                            c_name, c_country = _split_station_and_country(c.get("name", ""), c.get("country", ""))
-                            if not c_name:
-                                continue
-                            fb_k = (c_name.lower(), c_country)
-                            if fb_k not in seen_fb:
-                                seen_fb.add(fb_k)
-                                fallback_canales.append({"name": c_name, "country": c_country})
+                        fallback_canales = _merge_unique_stations(item.get("canales") or [])
 
                         if event_url and "/event/" in event_url:
                             if event_url not in stations_cache:
-                                fetched_stations = _fetch_live_other_stations_via_request(
+                                fetched_stations = _fetch_event_channels_via_request(
                                     context.request, event_url, []
                                 )
                                 if not fetched_stations:
-                                    fetched_stations = _extract_channels_from_live_other_stations(
+                                    fetched_stations = _extract_channels_from_event_page(
                                         page, event_url, []
                                     )
-                                if not fetched_stations:
-                                    fetched_stations = fallback_canales
                                 stations_cache[event_url] = fetched_stations
-                                if not stations_cache[event_url]:
-                                    print(
-                                        f"   [STG-DIAG] Evento sin canales en .liveOtherStations: "
-                                        f"{evento_raw} ({ev_date.isoformat()} {hora}) -> {event_url}"
-                                    )
-                            canales = stations_cache[event_url]
+                            canales = _merge_unique_stations(stations_cache[event_url] + fallback_canales)
                         else:
                             canales = fallback_canales
-
-                        valid_canales = [c for c in canales if str(c.get("name", "")).strip()]
 
                         final_sport, final_icon = _infer_sport_icon_from_label(deporte_dom, section_icon)
                         final_comp = normalize_competition_label(competicion_raw)
@@ -763,6 +839,10 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                             existing_ev = events_by_key[dedup_key]
                             if section_label not in existing_ev["secciones"]:
                                 existing_ev["secciones"].append(section_label)
+                            if canales:
+                                existing_ev["canales"] = _merge_unique_stations(
+                                    (existing_ev.get("canales") or []) + canales
+                                )
                             page_repeated += 1
                             continue
 
@@ -784,7 +864,7 @@ def fetch_sport_tv_guide_favorite_events() -> list[dict]:
                             "comp_key": normalize_search_text(final_comp),
                             "is_filtered": False,
                             "event_url": event_url,
-                            "canales": valid_canales,
+                            "canales": canales,
                             "secciones": [section_label],
                         }
                         page_new += 1
