@@ -1,4 +1,5 @@
 const TODAY_DATE_STR = "{TODAY_DATE_STR}";
+const DADDYLIVE_ACTIVE_DOMAIN = "{DADDYLIVE_ACTIVE_DOMAIN}";
 const EMBEDDED_CHANNELS = {EMBEDDED_CHANNELS_JSON};
 const AUTH_HASH = "{AUTH_HASH}";
 const AUTH_VER = "{AUTH_VER}";
@@ -132,6 +133,46 @@ function isMobileOrFireTv() {
     const isMobile = /\b(?:android|iphone|ipad|ipod|mobile|webos|blackberry|opera mini)\b/i.test(ua)
         || (navigator.maxTouchPoints > 0 && window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
     return isFireTv || isMobile;
+}
+
+function getActiveDaddyLiveBaseUrl() {
+    const cleanDomain = String(DADDYLIVE_ACTIVE_DOMAIN || 'thedaddy.li')
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/+$/, '')
+        .trim() || 'thedaddy.li';
+    return `https://${cleanDomain}`;
+}
+
+function getSportCategoryUrl(sportKey) {
+    const base = getActiveDaddyLiveBaseUrl();
+    if (sportKey === 'futbol') {
+        return `${base}/index.php?cat=All+Soccer+Events+%E2%9A%BD`;
+    }
+    if (sportKey === 'baloncesto') {
+        return `${base}/index.php?cat=Basketball+%F0%9F%8F%80`;
+    }
+    if (sportKey === 'tenis') {
+        return 'https://thedaddy.li/index.php?cat=Tennis+%F0%9F%8E%BE';
+    }
+    if (sportKey === 'motor') {
+        return `${base}/index.php?cat=Motorsport+%F0%9F%8F%8E%EF%B8%8F`;
+    }
+    return '';
+}
+
+function openSportCategoryLink(event, sportKey) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    const url = getSportCategoryUrl(sportKey);
+    if (!url) return;
+
+    if (isMobileOrFireTv()) {
+        window.location.assign(url);
+    } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+    }
 }
 
 function openGuideLink(event) {
@@ -379,12 +420,12 @@ function setFilter(filterType) {
         if (isFavView) {
             chk.checked = true;
             chk.disabled = true;
-            chk.parentElement.style.opacity = '0.6';
-            chk.parentElement.style.cursor = 'not-allowed';
+            chk.style.opacity = '0.6';
+            chk.style.cursor = 'not-allowed';
         } else {
             chk.disabled = false;
-            chk.parentElement.style.opacity = '1';
-            chk.parentElement.style.cursor = 'pointer';
+            chk.style.opacity = '1';
+            chk.style.cursor = 'pointer';
         }
     });
 
@@ -519,6 +560,14 @@ async function initApp() {
         const nameA = (a.name || '').trim();
         const nameB = (b.name || '').trim();
         return nameA.localeCompare(nameB, 'es', { sensitivity: 'accent', numeric: true });
+    });
+
+    document.querySelectorAll('.sport-cat-link[data-sport-cat]').forEach(link => {
+        const cat = link.getAttribute('data-sport-cat') || '';
+        const resolvedUrl = getSportCategoryUrl(cat);
+        if (resolvedUrl) {
+            link.setAttribute('href', resolvedUrl);
+        }
     });
 
     filterChannels();
