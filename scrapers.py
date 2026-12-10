@@ -7,6 +7,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from config import (
+    DADDYLIVE_DIRECTORY_URL,
     DATE_RE,
     EVENT_CLEANUP_TRAIL_RE,
     EVENT_TEXT_RE,
@@ -52,6 +53,94 @@ def update_channels_json_from_api():
                 print("Catálogo de canales actualizado desde la API correctamente.")
     except Exception as e:
         print(f"Aviso: No se pudo actualizar channels.json desde la API ({e}). Usando versión local.")
+
+
+def get_active_daddylive_domain() -> str:
+    """Obtiene el primer dominio activo de DaddyLive consultando https://daddylive.pk/."""
+    candidate_domains: list[str] = []
+    seen: set[str] = set()
+
+    def _collect_from_html(html_text: str) -> None:
+        soup = BeautifulSoup(html_text, "html.parser")
+        for a in soup.find_all("a", href=True):
+            href = (a.get("href") or "").strip()
+            if not href.startswith(("http://", "https://")):
+                continue
+            parsed = urlparse(href)
+            domain = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
+            if not domain or domain in {"daddylive.pk", "www.daddylive.pk"}:
+                continue
+            if not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
+                continue
+
+            parent_txt = normalize_search_text(
+                a.parent.get_text(" ", strip=True) if a.parent else a.get_text(" ", strip=True)
+            )
+            if "offline" in parent_txt and "online" not in parent_txt:
+                continue
+
+            if domain not in seen:
+                seen.add(domain)
+                candidate_domains.append(domain)
+
+    try:
+        with create_http_session() as session:
+            resp = session.get(
+                DADDYLIVE_DIRECTORY_URL,
+                headers=REQUEST_HEADERS,
+                timeout=REQUEST_TIMEOUT,
+                allow_redirects=True,
+            )
+            if resp.status_code < 500 and resp.text:
+                _collect_from_html(resp.text)
+    except Exception as e:
+        print(f"Aviso HTTP leyendo {DADDYLIVE_DIRECTORY_URL}: {e}")
+
+    if not candidate_domains:
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(
+                    headless=True,
+                    args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+                )
+                context = browser.new_context(
+                    user_agent=REQUEST_HEADERS["User-Agent"],
+                    timezone_id="Europe/Madrid",
+                )
+                page = context.new_page()
+                try:
+                    page.goto(DADDYLIVE_DIRECTORY_URL, timeout=25000, wait_until="domcontentloaded")
+                    page.wait_for_timeout(1500)
+                    _collect_from_html(page.content())
+                finally:
+                    context.close()
+                    browser.close()
+        except Exception as e:
+            print(f"Aviso Playwright leyendo {DADDYLIVE_DIRECTORY_URL}: {e}")
+
+    with create_http_session() as session:
+        for domain in candidate_domains:
+            try:
+                check = session.get(
+                    f"https://{domain}/",
+                    headers=REQUEST_HEADERS,
+                    timeout=8,
+                    allow_redirects=True,
+                )
+                if check.status_code < 500:
+                    final_host = (urlparse(check.url).netloc or domain).split("@")[-1].split(":")[0].lower()
+                    active = final_host or domain
+                    print(f"   -> Dominio DaddyLive activo validado: {active}")
+                    return active
+            except Exception:
+                continue
+
+    if candidate_domains:
+        print(f"   -> Dominio DaddyLive candidato seleccionado sin respuesta directa: {candidate_domains[0]}")
+        return candidate_domains[0]
+
+    print("Aviso: No se pudo resolver ningún dominio activo de DaddyLive; usando fallback thedaddy.li.")
+    return "thedaddy.li"
 
 
 def get_dynamic_domain() -> str | None:

@@ -39,10 +39,18 @@ def _event_merge_key(ev: dict) -> tuple:
     return (ev.get("date_obj"), str(ev.get("hora", "")).strip(), comp_norm, parts_key)
 
 
-def generate_html(futbolenlatv_events):
+def generate_html(futbolenlatv_events, daddylive_domain: str = "thedaddy.li"):
     spain_tz = get_spain_timezone()
     today_date = datetime.now(spain_tz).date()
     fecha_act = datetime.now(spain_tz).strftime("%d/%m/%Y - %H:%M")
+
+    clean_daddylive_domain = (
+        str(daddylive_domain or "thedaddy.li")
+        .strip()
+        .replace("https://", "")
+        .replace("http://", "")
+        .strip("/")
+    ) or "thedaddy.li"
 
     merged_by_key = {}
     merged_order = []
@@ -236,6 +244,7 @@ def generate_html(futbolenlatv_events):
     html = html.replace("{NOCHE_CNT}", str(slot_counts["noche"]))
     html = html.replace("{TOTAL_CNT}", str(total_cnt))
     html = html.replace("{TODAY_DATE_STR}", today_date.isoformat())
+    html = html.replace("{DADDYLIVE_ACTIVE_DOMAIN}", escape(clean_daddylive_domain, quote=True))
     html = html.replace("{FUTBOLENLATV_ROWS_HTML}", futbolenlatv_rows_html)
     html = html.replace("{SPORT_TV_GUIDE_EVENTS_JSON}", "[]")
     html = html.replace("{EMBEDDED_CHANNELS_JSON}", safe_channels_json)
