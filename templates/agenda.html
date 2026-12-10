@@ -53,22 +53,10 @@
                 <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
                     <span>⚙️ Deportes</span>
                     <div class="comp-checkboxes" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-                        <span class="sport-filter-item" style="display: inline-flex; align-items: center; gap: 5px;">
-                            <input type="checkbox" class="comp-chk" id="chk-futbol" value="futbol" checked onchange="handleSportChange('futbol')">
-                            <a href="https://{DADDYLIVE_ACTIVE_DOMAIN}/index.php?cat=All+Soccer+Events+%E2%9A%BD" target="_blank" rel="noopener noreferrer" class="sport-cat-link" data-sport-cat="futbol" onclick="openSportCategoryLink(event, 'futbol')" style="color: inherit; text-decoration: none;">⚽ FÚTBOL</a>
-                        </span>
-                        <span class="sport-filter-item" style="display: inline-flex; align-items: center; gap: 5px;">
-                            <input type="checkbox" class="comp-chk" id="chk-baloncesto" value="baloncesto" checked onchange="handleSportChange('baloncesto')">
-                            <a href="https://{DADDYLIVE_ACTIVE_DOMAIN}/index.php?cat=Basketball+%F0%9F%8F%80" target="_blank" rel="noopener noreferrer" class="sport-cat-link" data-sport-cat="baloncesto" onclick="openSportCategoryLink(event, 'baloncesto')" style="color: inherit; text-decoration: none;">🏀 BALONCESTO</a>
-                        </span>
-                        <span class="sport-filter-item" style="display: inline-flex; align-items: center; gap: 5px;">
-                            <input type="checkbox" class="comp-chk" id="chk-tenis" value="tenis" checked onchange="handleSportChange('tenis')">
-                            <a href="https://thedaddy.li/index.php?cat=Tennis+%F0%9F%8E%BE" target="_blank" rel="noopener noreferrer" class="sport-cat-link" data-sport-cat="tenis" onclick="openSportCategoryLink(event, 'tenis')" style="color: inherit; text-decoration: none;">🎾 TENIS</a>
-                        </span>
-                        <span class="sport-filter-item" style="display: inline-flex; align-items: center; gap: 5px;">
-                            <input type="checkbox" class="comp-chk" id="chk-motor" value="motor" checked onchange="handleSportChange('motor')">
-                            <a href="https://{DADDYLIVE_ACTIVE_DOMAIN}/index.php?cat=Motorsport+%F0%9F%8F%8E%EF%B8%8F" target="_blank" rel="noopener noreferrer" class="sport-cat-link" data-sport-cat="motor" onclick="openSportCategoryLink(event, 'motor')" style="color: inherit; text-decoration: none;">🏆 MOTOR</a>
-                        </span>
+                        <label><input type="checkbox" class="comp-chk" id="chk-futbol" value="futbol" checked onchange="handleSportChange('futbol')"> ⚽ FÚTBOL</label>
+                        <label><input type="checkbox" class="comp-chk" id="chk-baloncesto" value="baloncesto" checked onchange="handleSportChange('baloncesto')"> 🏀 BALONCESTO</label>
+                        <label><input type="checkbox" class="comp-chk" id="chk-tenis" value="tenis" checked onchange="handleSportChange('tenis')"> 🎾 TENIS</label>
+                        <label><input type="checkbox" class="comp-chk" id="chk-motor" value="motor" checked onchange="handleSportChange('motor')"> 🏆 MOTOR</label>
                         <label><input type="checkbox" class="comp-chk" id="chk-todos" value="todos" checked onchange="handleSportChange('todos')"> TODOS</label>
                     </div>
                 </div>
