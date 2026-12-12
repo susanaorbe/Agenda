@@ -189,7 +189,7 @@ TEAM_CANONICAL_MAP = {
     "aek athens": "AEK FC", "aj auxerre": "AUXERRE", "angers sco": "ANGERS", "atletico madrid": "AT. MADRID",
     "bayer 04 leverkusen": "BAYER LEVERKUSEN", "bayern munich": "FC BAYERN", "blackburn rovers": "BLACKBURN", "borussia monchengladbach": "BORUSSIA M'GLADBACH",
     "bournemouth afc": "BOURNEMOUTH", "brighton hove albion": "BRIGHTON",
-    "ca osasuna": "OSASUNA", "como": "COMO 1907", "coventry": "COVENTRY CITY",
+    "ca osasuna": "OSASUNA", "cd alaves women": "ALAVÉS FEMENINO", "como": "COMO 1907", "coventry": "COVENTRY CITY",
     "deportivo alaves": "ALAVÉS", "deportivo alavs": "ALAVÉS",
     "elche cf": "ELCHE",
     "fc augsburg": "AUGSBURG", "fc bayern munich": "FC BAYERN", "fc kln": "FC KÖLN", "fc shakhtar donetsk": "SHAKHTAR DONETSK", "fk bodo glimt": "BODØ/GLIMT",

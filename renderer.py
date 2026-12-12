@@ -198,6 +198,8 @@ def generate_html(futbolenlatv_events, daddylive_domain: str = "thedaddy.li"):
                 comp_url = f"https://{clean_daddylive_domain}/index.php?cat=All+Soccer+Events+%E2%9A%BD"
             elif sport_clean == "tenis":
                 comp_url = f"https://{clean_daddylive_domain}/index.php?cat=Tennis+%F0%9F%8E%BE"
+            elif sport_clean == "motor":
+                comp_url = f"https://{clean_daddylive_domain}/index.php?cat=Motorsport+%F0%9F%8F%8E%EF%B8%8F%F0%9F%8F%81"
 
             if safe_competition and comp_url:
                 safe_comp_url = escape(comp_url, quote=True)
