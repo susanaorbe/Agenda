@@ -135,77 +135,15 @@ function isMobileOrFireTv() {
     return isFireTv || isMobile;
 }
 
-function getActiveDaddyLiveBaseUrl() {
-    const cleanDomain = String(DADDYLIVE_ACTIVE_DOMAIN || 'thedaddy.li')
-        .replace(/^https?:\/\//i, '')
-        .replace(/\/+$/, '')
-        .trim() || 'thedaddy.li';
-    return `https://${cleanDomain}`;
-}
-
-function getCompetitionDaddyLiveUrl(sportKey, competitionName) {
-    const base = getActiveDaddyLiveBaseUrl();
-    const normSport = cleanStr(sportKey);
-    const normComp = cleanStr(competitionName);
-
-    if (normSport === 'baloncesto') {
-        if (normComp.includes('euroliga') || normComp.includes('eurloliga') || normComp.includes('euroleague')) {
-            return `${base}/index.php?cat=Euroleague+Basketball+%F0%9F%8F%80`;
-        }
-        if (normComp.includes('acb')) {
-            return `${base}/index.php?cat=ACB+Basketball+%F0%9F%8F%80`;
-        }
-        if (normComp.includes('nba')) {
-            return `${base}/index.php?cat=NBA+Basketball+%F0%9F%8F%80`;
-        }
-        return '';
-    }
-
-    if (normSport === 'futbol') {
-        return `${base}/index.php?cat=All+Soccer+Events+%E2%9A%BD`;
-    }
-
-    if (normSport === 'tenis') {
-        return `${base}/index.php?cat=Tennis+%F0%9F%8E%BE`;
-    }
-
-    return '';
-}
-
-function openCompetitionLink(event, sportKey, competitionName) {
-    if (event) {
-        event.preventDefault();
-        event.stopPropagation();
-    }
-    const url = getCompetitionDaddyLiveUrl(sportKey, competitionName);
-    if (!url) return;
-    if (isMobileOrFireTv()) {
-        window.location.assign(url);
-    } else {
-        window.open(url, '_blank', 'noopener,noreferrer');
-    }
-}
-
 function hydrateCompetitionLinks() {
     document.querySelectorAll('#futbolenlatvTable .stg-event-card').forEach(card => {
         const compMeta = card.querySelector('.comp-meta');
         if (!compMeta) return;
-        const sportKey = card.getAttribute('data-sport') || '';
         const compName = extractCardCompetitionName(card);
-        const targetUrl = getCompetitionDaddyLiveUrl(sportKey, compName);
-
         const pinEl = compMeta.querySelector('.favorite-pin');
         const pinHtml = pinEl ? pinEl.outerHTML : '';
         const safeLabel = (compName || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const safeSportAttr = sportKey.replace(/"/g, '&quot;');
-        const safeCompAttr = (compName || '').replace(/"/g, '&quot;');
-
-        if (targetUrl) {
-            const safeHref = targetUrl.replace(/"/g, '&quot;');
-            compMeta.innerHTML = `(${pinHtml}<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="comp-cat-link" onclick="openCompetitionLink(event, '${safeSportAttr}', '${safeCompAttr}')" style="color: inherit; text-decoration: underline; text-underline-offset: 2px;">${safeLabel}</a>)`;
-        } else {
-            compMeta.innerHTML = `(${pinHtml}${safeLabel})`;
-        }
+        compMeta.innerHTML = `(${pinHtml}${safeLabel})`;
     });
 }
 
