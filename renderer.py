@@ -184,30 +184,7 @@ def generate_html(futbolenlatv_events, daddylive_domain: str = "thedaddy.li"):
                 if is_fav_ev else ""
             )
 
-            comp_url = ""
-            sport_clean = clean_key(ev.get("deporte", ""))
-            comp_clean = clean_key(safe_competition)
-            if sport_clean == "baloncesto":
-                if "euroliga" in comp_clean or "eurloliga" in comp_clean or "euroleague" in comp_clean:
-                    comp_url = f"https://{clean_daddylive_domain}/index.php?cat=Euroleague+Basketball+%F0%9F%8F%80"
-                elif "acb" in comp_clean:
-                    comp_url = f"https://{clean_daddylive_domain}/index.php?cat=ACB+Basketball+%F0%9F%8F%80"
-                elif "nba" in comp_clean:
-                    comp_url = f"https://{clean_daddylive_domain}/index.php?cat=NBA+Basketball+%F0%9F%8F%80"
-            elif sport_clean == "futbol":
-                comp_url = f"https://{clean_daddylive_domain}/index.php?cat=All+Soccer+Events+%E2%9A%BD"
-            elif sport_clean == "tenis":
-                comp_url = f"https://{clean_daddylive_domain}/index.php?cat=Tennis+%F0%9F%8E%BE"
-            elif sport_clean == "motor":
-                comp_url = f"https://{clean_daddylive_domain}/index.php?cat=Motorsport+%F0%9F%8F%8E%EF%B8%8F%F0%9F%8F%81"
-
-            if safe_competition and comp_url:
-                safe_comp_url = escape(comp_url, quote=True)
-                comp_html = (
-                    f'<span class="comp-meta">({favorite_pin_html}'
-                    f'<a href="{safe_comp_url}" target="_blank" rel="noopener noreferrer" class="comp-cat-link" style="color: inherit; text-decoration: underline; text-underline-offset: 2px;">{safe_competition}</a>)</span>'
-                )
-            elif safe_competition:
+            if safe_competition:
                 comp_html = f'<span class="comp-meta">({favorite_pin_html}{safe_competition})</span>'
             else:
                 comp_html = ""
