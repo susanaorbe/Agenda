@@ -39,10 +39,18 @@ def _event_merge_key(ev: dict) -> tuple:
     return (ev.get("date_obj"), str(ev.get("hora", "")).strip(), comp_norm, parts_key)
 
 
-def generate_html(futbolenlatv_events):
+def generate_html(futbolenlatv_events, daddylive_domain: str = "thedaddy.li"):
     spain_tz = get_spain_timezone()
     today_date = datetime.now(spain_tz).date()
     fecha_act = datetime.now(spain_tz).strftime("%d/%m/%Y - %H:%M")
+
+    clean_daddylive_domain = (
+        str(daddylive_domain or "thedaddy.li")
+        .strip()
+        .replace("https://", "")
+        .replace("http://", "")
+        .strip("/")
+    ) or "thedaddy.li"
 
     merged_by_key = {}
     merged_order = []
@@ -175,10 +183,34 @@ def generate_html(futbolenlatv_events):
                 '<span class="favorite-pin" title="Favorito" aria-label="Favorito">📌</span>'
                 if is_fav_ev else ""
             )
-            comp_html = (
-                f'<span class="comp-meta">({favorite_pin_html}{safe_competition})</span>'
-                if safe_competition else ""
-            )
+
+            comp_url = ""
+            sport_clean = clean_key(ev.get("deporte", ""))
+            comp_clean = clean_key(safe_competition)
+            if sport_clean == "baloncesto":
+                if "euroliga" in comp_clean or "eurloliga" in comp_clean or "euroleague" in comp_clean:
+                    comp_url = f"https://{clean_daddylive_domain}/index.php?cat=Euroleague+Basketball+%F0%9F%8F%80"
+                elif "acb" in comp_clean:
+                    comp_url = f"https://{clean_daddylive_domain}/index.php?cat=ACB+Basketball+%F0%9F%8F%80"
+                elif "nba" in comp_clean:
+                    comp_url = f"https://{clean_daddylive_domain}/index.php?cat=NBA+Basketball+%F0%9F%8F%80"
+            elif sport_clean == "futbol":
+                comp_url = f"https://{clean_daddylive_domain}/index.php?cat=All+Soccer+Events+%E2%9A%BD"
+            elif sport_clean == "tenis":
+                comp_url = f"https://{clean_daddylive_domain}/index.php?cat=Tennis+%F0%9F%8E%BE"
+            elif sport_clean == "motor":
+                comp_url = f"https://{clean_daddylive_domain}/index.php?cat=Motorsport+%F0%9F%8F%8E%EF%B8%8F%F0%9F%8F%81"
+
+            if safe_competition and comp_url:
+                safe_comp_url = escape(comp_url, quote=True)
+                comp_html = (
+                    f'<span class="comp-meta">({favorite_pin_html}'
+                    f'<a href="{safe_comp_url}" target="_blank" rel="noopener noreferrer" class="comp-cat-link" style="color: inherit; text-decoration: underline; text-underline-offset: 2px;">{safe_competition}</a>)</span>'
+                )
+            elif safe_competition:
+                comp_html = f'<span class="comp-meta">({favorite_pin_html}{safe_competition})</span>'
+            else:
+                comp_html = ""
 
             rows_list.append(
                 f'<div class="stg-event-card" data-date="{safe_date_str}" data-ts="{safe_timestamp}" data-time="{escape(str(ev["hora"]))}" data-slot="{safe_slot}" data-sport="{safe_sport_key}" data-source="{safe_source}" data-comp-key="{safe_comp_key}" data-filtered="{is_filtered_str}" data-configured="{is_configured_str}" data-search="{safe_search}">'
@@ -236,6 +268,7 @@ def generate_html(futbolenlatv_events):
     html = html.replace("{NOCHE_CNT}", str(slot_counts["noche"]))
     html = html.replace("{TOTAL_CNT}", str(total_cnt))
     html = html.replace("{TODAY_DATE_STR}", today_date.isoformat())
+    html = html.replace("{DADDYLIVE_ACTIVE_DOMAIN}", escape(clean_daddylive_domain, quote=True))
     html = html.replace("{FUTBOLENLATV_ROWS_HTML}", futbolenlatv_rows_html)
     html = html.replace("{SPORT_TV_GUIDE_EVENTS_JSON}", "[]")
     html = html.replace("{EMBEDDED_CHANNELS_JSON}", safe_channels_json)
