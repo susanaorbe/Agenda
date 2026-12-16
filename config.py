@@ -186,7 +186,7 @@ BASKETBALL_TEAM_CANONICAL_MAP = {
 TEAM_CANONICAL_MAP = {
     # Fútbol
     "1 fc union berlin": "1. FC UNION BERLIN", "1 fsv mainz 05": "MAINZ 05",
-    "aek athens": "AEK FC", "aj auxerre": "AUXERRE", "angers sco": "ANGERS", "atletico madrid": "AT. MADRID",
+    "aek athens": "AEK FC", "aj auxerre": "AUXERRE", "angers sco": "ANGERS", "as roma women" : "AS ROMA FEMENINO ", "atletico madrid": "AT. MADRID",
     "bayer 04 leverkusen": "BAYER LEVERKUSEN", "bayern munich": "FC BAYERN", "blackburn rovers": "BLACKBURN", "borussia monchengladbach": "BORUSSIA M'GLADBACH",
     "bournemouth afc": "BOURNEMOUTH", "brighton hove albion": "BRIGHTON",
     "ca osasuna": "OSASUNA", "cd alaves women": "ALAVÉS FEMENINO", "cf estrela amadora sad": "ESTRELA AMADORA", "como": "COMO 1907", "coventry": "COVENTRY CITY",
@@ -251,6 +251,7 @@ EXCLUDED_COMPETITIONS_RE = rx(
     r" tercera ", r" 3[ªa]\s*(?:rfef|federacion|division|grupo) ", r" grupo 8 ", r" tercera federacion ",
     r" basketball champions league ", r" champions league americas ", r" basketball champions league americas ", r" bcl americas ", r" futsal champions ",
     r" leb oro ", r" liga espanola de baloncesto oro ", r" primera feb ",
+    r" copa del rey (?:de )?(?:baloncesto|basket) ", r" copa acb ",
     r" 2\.?\s*bundesliga ", r" bundesliga\s*2(?:\s|$) ", r" 2nd\s*bundesliga ", r" zweite\s*bundesliga ", r" austrian\s*bundesliga ", r" austria\s*bundesliga ", r" serie a femminile ",
     r" laliga hypermotion ", r" segunda division ", r" hypermotion ",
     r" brasil\s*[-–—]?\s*serie\s+a ",

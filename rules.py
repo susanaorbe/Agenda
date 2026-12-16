@@ -446,6 +446,8 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
         return ("Tenis", "🎾", comp, True, True, "", "tenis")
 
     if is_explicit_basketball or BASKET_ALLOWED_COMPETITIONS_RE.search(padded_blob):
+        if " copa del rey " in padded_blob or " copa acb " in padded_blob:
+            return ("", "", "", False, False, "", "")
         if any(
             ex in padded_blob
             for ex in (
@@ -625,6 +627,10 @@ def is_event_allowed_by_futbolenlatv_rules(
     if re.search(r"\bchallenger\b", blob) and sport_up in {"FÚTBOL", "FUTBOL", "FOOTBALL", ""}:
         return (False, False, "", "", "", "", "")
     if any(ex in f" {blob} " for ex in (" leb oro ", " liga espanola de baloncesto oro ", " primera feb ")):
+        return (False, False, "", "", "", "", "")
+    if sport_up in {"BALONCESTO", "BASKETBALL", ""} and (
+        " copa del rey " in f" {blob} " or " copa acb " in f" {blob} "
+    ):
         return (False, False, "", "", "", "", "")
     is_spain_basket_rule = (
         sport_up in {"BALONCESTO", "BASKETBALL", ""}
