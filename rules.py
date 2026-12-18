@@ -46,6 +46,7 @@ from config import (
     TENNIS_EVENT_RE,
     TIME_RE,
     TV_IDENTIFIERS_RE,
+    WHEELCHAIR_TENNIS_RE,
     WOMEN_FOOTBALL_COMPETITIONS,
     WOMEN_RE,
     WORLD_CUP_RE,
@@ -435,6 +436,9 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
         comp = raw_tournament if raw_tournament and raw_tournament.lower() not in {"tenis", "atp", "wta", ""} else "Davis Cup"
         return ("Tenis", "🎾", comp, True, True, "", "tenis")
 
+    if WHEELCHAIR_TENNIS_RE.search(padded_blob):
+        return ("", "", "", False, False, "", "")
+
     if TENNIS_EVENT_RE.search(padded_blob):
         if GOLF_RE.search(padded_tv) or "movistar golf" in padded_blob:
             return ("", "", "", False, False, "", "")
@@ -622,6 +626,8 @@ def is_event_allowed_by_futbolenlatv_rules(
     if sport_up and sport_up not in {"FÚTBOL", "FUTBOL", "FOOTBALL", "BALONCESTO", "BASKETBALL", "TENIS", "TENNIS", "MOTOR", "DEPORTES DE MOTOR"}:
         return (False, False, "", "", "", "", "")
 
+    if WHEELCHAIR_TENNIS_RE.search(f" {blob} "):
+        return (False, False, "", "", "", "", "")
     if _is_non_football_premier_event(f" {blob} "):
         return (False, False, "", "", "", "", "")
     if re.search(r"\bchallenger\b", blob) and sport_up in {"FÚTBOL", "FUTBOL", "FOOTBALL", ""}:

@@ -236,6 +236,14 @@ CASTILLA_RE = rx(r" real madrid castilla ", r" rm castilla ", r" castilla ")
 YOUTH_BASKET_RE = rx(r" sub\s*[-]?\d+ ", r" junior ", r" cadete ", r" infantil ")
 SPAIN_SELECTION_RE = rx(r"\bspain\b", r"\bespaña\b", r"\bespana\b")
 FIBA_RE = rx(r"\bfiba\b")
+WHEELCHAIR_TENNIS_RE = rx(
+    r" tenis en silla ",
+    r" silla de ruedas ",
+    r" wheelchair tennis ",
+    r" wheelchair ",
+    r" cto de espana de tenis en silla ",
+    r" campeonato de espana de tenis en silla ",
+)
 
 EXCLUDED_SPORTS_RE = rx(
     r" hockey ", r" patines ", r" nfl ", r" cowboys ", r" packers ",
@@ -252,6 +260,7 @@ EXCLUDED_COMPETITIONS_RE = rx(
     r" basketball champions league ", r" champions league americas ", r" basketball champions league americas ", r" bcl americas ", r" futsal champions ",
     r" leb oro ", r" liga espanola de baloncesto oro ", r" primera feb ",
     r" copa del rey (?:de )?(?:baloncesto|basket) ", r" copa acb ",
+    r" tenis en silla(?: de ruedas)? ", r" wheelchair(?:\s+tennis)? ",
     r" 2\.?\s*bundesliga ", r" bundesliga\s*2(?:\s|$) ", r" 2nd\s*bundesliga ", r" zweite\s*bundesliga ", r" austrian\s*bundesliga ", r" austria\s*bundesliga ", r" serie a femminile ",
     r" laliga hypermotion ", r" segunda division ", r" hypermotion ",
     r" brasil\s*[-–—]?\s*serie\s+a ",

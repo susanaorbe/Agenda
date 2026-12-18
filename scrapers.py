@@ -545,7 +545,13 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                         parsed_url = urlparse(full_url)
 
                         path_lower = parsed_url.path.lower()
-                        if any(k in path_lower for k in ["/volleyball/", "/es/volleyball/", "/voleibol/", "/es/voleibol/"]):
+                        if any(
+                            k in path_lower
+                            for k in (
+                                "/volleyball/", "/es/volleyball/", "/voleibol/", "/es/voleibol/",
+                                "silla-de-ruedas", "wheelchair",
+                            )
+                        ):
                             continue
 
                         detected_sport_key = "football"
