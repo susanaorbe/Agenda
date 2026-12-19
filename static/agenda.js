@@ -660,39 +660,6 @@ function safeOkRuEmbedUrl(rawUrl) {
     }
 }
 
-function syncFullscreenButtonLabel() {
-    const btn = document.getElementById('player-fullscreen-btn');
-    if (!btn) return;
-    const dialog = document.getElementById('player-dialog');
-    const content = document.getElementById('player-content');
-    const fsEl = document.fullscreenElement;
-    const isActive = Boolean(fsEl && (fsEl === dialog || fsEl === content || (dialog && dialog.contains(fsEl))));
-    btn.textContent = isActive ? '🗗 Salir pantalla completa' : '⛶ Pantalla completa';
-}
-
-async function togglePlayerFullscreen() {
-    const dialog = document.getElementById('player-dialog');
-    const target = document.getElementById('player-content') || dialog;
-    if (!target) return;
-
-    try {
-        const fsEl = document.fullscreenElement;
-        if (fsEl && (fsEl === dialog || fsEl === target || (dialog && dialog.contains(fsEl)))) {
-            if (typeof document.exitFullscreen === 'function') {
-                await document.exitFullscreen();
-            }
-        } else if (typeof target.requestFullscreen === 'function') {
-            await target.requestFullscreen({ navigationUI: 'hide' });
-        }
-    } catch (_) {
-        // Ignorado si el navegador o el embed bloquean Fullscreen API
-    } finally {
-        syncFullscreenButtonLabel();
-    }
-}
-
-document.addEventListener('fullscreenchange', syncFullscreenButtonLabel);
-
 function openOkRuModal(name, rawUrl) {
     const titleEl = document.getElementById('player-title');
     const contentEl = document.getElementById('player-content');
@@ -709,7 +676,6 @@ function openOkRuModal(name, rawUrl) {
             `<iframe src="${validUrl}" style="width:100%; height:100%; border:none;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
     }
     if (!dialog.open) dialog.showModal();
-    syncFullscreenButtonLabel();
 }
 
 function linkAgendaChannelsToCdn() {
@@ -835,19 +801,13 @@ function openPlayerModal(name, url) {
         document.getElementById('player-content').innerHTML =
             `<iframe src="${validUrl}" style="width:100%; height:100%; border:none;" allowfullscreen></iframe>`;
     }
-    const dialog = document.getElementById('player-dialog');
-    if (!dialog.open) dialog.showModal();
-    syncFullscreenButtonLabel();
+    document.getElementById('player-dialog').showModal();
 }
 
 function closePlayerModal() {
     const dialog = document.getElementById('player-dialog');
-    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-        document.exitFullscreen().catch(() => {});
-    }
     document.getElementById('player-content').innerHTML = '';
     dialog.close();
-    syncFullscreenButtonLabel();
 }
 
 function highlightPreviousEvents() {
