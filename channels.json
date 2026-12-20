@@ -302,7 +302,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%2010%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -310,7 +310,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%20Premier%20League%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -326,7 +326,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%20Mix%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -334,7 +334,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%20Tennis%20FHD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -358,7 +358,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%20Austria%203%20FHD%20AT&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -366,7 +366,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Sky%20Sport%20Austria%204%20FHD%20AT&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -606,7 +606,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Channel%205%20FHD%20UK&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -614,7 +614,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=ITV%201%20FHD%20UK&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -630,7 +630,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=ITV%203%20FHD%20UK&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
@@ -670,7 +670,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=ZDF%20Info%20HD%20DE&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "offline",
+      "status": "online",
       "viewers": 0
     },
     {
