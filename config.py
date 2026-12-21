@@ -22,7 +22,7 @@ REQUEST_HEADERS = {
 }
 
 REQUEST_TIMEOUT = 15
-TAPLINK_URL = "https://taplink.cc/fctvlink"
+FCTV_DIRECTORY_URL = "https://mob.bio/fctvlink"
 DADDYLIVE_DIRECTORY_URL = "https://daddylive.pk/"
 
 _NORMALIZE_TRANSLATION = str.maketrans({

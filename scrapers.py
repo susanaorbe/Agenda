@@ -11,9 +11,9 @@ from config import (
     DATE_RE,
     EVENT_CLEANUP_TRAIL_RE,
     EVENT_TEXT_RE,
+    FCTV_DIRECTORY_URL,
     REQUEST_HEADERS,
     REQUEST_TIMEOUT,
-    TAPLINK_URL,
     WIDGET_URL,
     contains_previo_or_previa,
     create_http_session,
@@ -144,7 +144,7 @@ def get_active_daddylive_domain() -> str:
 
 
 def get_dynamic_domain() -> str | None:
-    """Devuelve el dominio activo de FCTV33 leyendo el botón LINK de Taplink."""
+    """Devuelve el dominio activo de FCTV33 leyendo el botón LINK de mob.bio."""
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(
@@ -162,7 +162,7 @@ def get_dynamic_domain() -> str | None:
             page = context.new_page()
             link_href = None
             try:
-                page.goto(TAPLINK_URL, timeout=35000, wait_until="domcontentloaded")
+                page.goto(FCTV_DIRECTORY_URL, timeout=35000, wait_until="domcontentloaded")
                 page.wait_for_selector("a[href]", timeout=20000)
                 page.wait_for_timeout(1500)
 
@@ -172,22 +172,33 @@ def get_dynamic_domain() -> str | None:
                     if txt == "LINK":
                         link_href = a.get_attribute("href")
                         break
+
+                if not link_href:
+                    for a in anchors:
+                        href = (a.get_attribute("href") or "").strip()
+                        if not href or href.startswith(("#", "mailto:", "javascript:")):
+                            continue
+                        parsed_cand = urlparse(urljoin(FCTV_DIRECTORY_URL, href))
+                        host_cand = (parsed_cand.netloc or "").split("@")[-1].split(":")[0].lower()
+                        if host_cand and "mob.bio" not in host_cand and "taplink" not in host_cand:
+                            link_href = href
+                            break
             finally:
                 context.close()
                 browser.close()
 
         if not link_href:
-            print("Aviso: No se encontró el botón LINK en Taplink. FCTV33 se omitirá.")
+            print("Aviso: No se encontró el botón LINK en mob.bio. FCTV33 se omitirá.")
             return None
 
-        parsed = urlparse(urljoin(TAPLINK_URL, link_href))
+        parsed = urlparse(urljoin(FCTV_DIRECTORY_URL, link_href))
         domain = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
 
         if parsed.scheme not in ("http", "https") or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
-            print(f"Aviso: El botón LINK de Taplink apunta a un destino inválido ({link_href}). FCTV33 se omitirá.")
+            print(f"Aviso: El botón LINK de mob.bio apunta a un destino inválido ({link_href}). FCTV33 se omitirá.")
             return None
-        if "taplink.cc" in domain or "taplink.at" in domain:
-            print("Aviso: El botón LINK de Taplink sigue apuntando a Taplink. FCTV33 se omitirá.")
+        if "mob.bio" in domain or "taplink.cc" in domain or "taplink.at" in domain:
+            print("Aviso: El botón LINK de mob.bio sigue apuntando al directorio. FCTV33 se omitirá.")
             return None
 
         with create_http_session() as session:
@@ -201,10 +212,10 @@ def get_dynamic_domain() -> str | None:
                 print(f"Aviso: El dominio activo {domain} no responde (HTTP {resp.status_code}). FCTV33 se omitirá.")
                 return None
 
-        print(f"   -> Dominio FCTV activo validado desde Taplink: {domain}")
+        print(f"   -> Dominio FCTV activo validado desde mob.bio: {domain}")
         return domain
     except Exception as e:
-        print(f"Aviso: No se pudo obtener el dominio activo desde Taplink ({e}). FCTV33 se omitirá.")
+        print(f"Aviso: No se pudo obtener el dominio activo desde mob.bio ({e}). FCTV33 se omitirá.")
         return None
 
 
@@ -335,7 +346,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
             valid_categories = []
             seen_cats = set()
             for link in category_links:
-                if link.startswith("mailto:") or "javascript:" in link or "taplink" in link:
+                if link.startswith("mailto:") or "javascript:" in link or "taplink" in link or "mob.bio" in link:
                     continue
                 parsed_l = urlparse(link)
                 path_l = parsed_l.path.strip("/")
@@ -715,7 +726,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                     seen_events.add(event_key)
                     futbolenlatv_results.append(ev_copy)
     else:
-        print("Aviso: FCTV33 se omitirá en esta generación: no hay un dominio activo válido (Taplink no disponible).")
+        print("Aviso: FCTV33 se omitirá en esta generación: no hay un dominio activo válido (mob.bio no disponible).")
 
     try:
         with create_http_session() as session:
