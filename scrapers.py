@@ -219,7 +219,6 @@ def _resolve_fctv_domain_via_redirect_url(redirect_url: str = FCTV_REDIRECT_URL)
     """Resuelve el dominio activo de FCTV33 exclusivamente desde https://fctv33.com/."""
     candidates: list[str] = []
 
-    # 1. Redirección HTTP + meta refresh / canonical / enlaces JS
     try:
         with create_http_session() as session:
             resp = session.get(
@@ -236,20 +235,23 @@ def _resolve_fctv_domain_via_redirect_url(redirect_url: str = FCTV_REDIRECT_URL)
                 soup = BeautifulSoup(resp.text, "html.parser")
                 meta_refresh = soup.find("meta", attrs={"http-equiv": re.compile(r"refresh", re.I)})
                 if meta_refresh and meta_refresh.get("content"):
-                    m = re.search(r"url\s*=\s*['"]?([^'";>\s]+)", meta_refresh["content"], re.I)
+                    m = re.search(r"url\s*=\s*['\"]?([^'\";>\s]+)", meta_refresh["content"], re.I)
                     if m:
                         h = _extract_host(m.group(1), resp.url or redirect_url)
                         if h and not _is_blocked_fctv_domain(h) and h not in candidates:
                             candidates.append(h)
 
-                canonical = soup.find("link", rel=lambda v: v and "canonical" in [x.lower() for x in (v if isinstance(v, list) else [v])])
+                canonical = soup.find(
+                    "link",
+                    rel=lambda v: v and "canonical" in [x.lower() for x in (v if isinstance(v, list) else [v])],
+                )
                 if canonical and canonical.get("href"):
                     h = _extract_host(canonical["href"], resp.url or redirect_url)
                     if h and not _is_blocked_fctv_domain(h) and h not in candidates:
                         candidates.append(h)
 
                 for m in re.findall(
-                    r"""(?:window\.location(?:\.href)?|location\.replace|location\.assign)\s*\(?\s*['"](https?://[^'"]+)['"]""",
+                    r"(?:window\.location(?:\.href)?|location\.replace|location\.assign)\s*\(?\s*['\"](https?://[^'\"]+)['\"]",
                     resp.text,
                     flags=re.I,
                 ):
@@ -265,7 +267,6 @@ def _resolve_fctv_domain_via_redirect_url(redirect_url: str = FCTV_REDIRECT_URL)
             print(f"   -> Dominio FCTV activo validado desde {redirect_url}: {active}")
             return active
 
-    # 2. Respaldo con Playwright sobre fctv33.com por si la redirección es puramente JS
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(
@@ -372,7 +373,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         "football": [],
         "basketball": [],
         "tennis": [],
-        "motorsport": []
+        "motorsport": [],
     }
     base_url = f"https://{domain}"
     target_url = f"{base_url}/es?ptst=1"
@@ -385,7 +386,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         forbidden_filenames = {
             "football.html", "basketball.html", "tennis.html", "motorsport.html",
             "motor.html", "motorsports.html", "futbol.html", "baloncesto.html",
-            "tenis.html", "live.html", "others.html", "index.html", ""
+            "tenis.html", "live.html", "others.html", "index.html", "",
         }
         filename = path.split("/")[-1]
         if filename in forbidden_filenames or path in {"/", "/es", "/es/"}:
@@ -405,7 +406,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
         sport_tokens = (
             "football", "basketball", "tennis", "motorsport", "motor",
             "futbol", "baloncesto", "tenis", "euroleague", "euroliga",
-            "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp"
+            "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp",
         )
         return any(tok in p_low for tok in sport_tokens)
 
@@ -414,11 +415,11 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
         )
         context = browser.new_context(
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-            timezone_id="Europe/Madrid"
+            timezone_id="Europe/Madrid",
         )
         page = context.new_page()
 
@@ -452,7 +453,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
             priority_cats = [
                 "es/basketball.html", "es/basketball", "basketball.html", "basketball",
                 "es/football.html", "es/football", "es/tennis.html", "es/tennis",
-                "es/motorsport.html", "es/motorsport"
+                "es/motorsport.html", "es/motorsport",
             ]
             ordered_cats = []
             for pc in priority_cats:
@@ -544,7 +545,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                     month_map = {
                         "ene": 1, "jan": 1, "feb": 2, "mar": 3, "abr": 4, "apr": 4,
                         "may": 5, "jun": 6, "jul": 7, "ago": 8, "aug": 8,
-                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12
+                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12,
                     }
 
                     def parse_fctv_datetime(item_dict: dict) -> tuple[date | None, str]:
@@ -574,7 +575,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
 
                         txt_date_match = re.search(
                             r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\b|\b([a-z]{3,10})\s+(\d{1,2})\b",
-                            text_norm
+                            text_norm,
                         )
                         if txt_date_match:
                             if txt_date_match.group(1) and txt_date_match.group(2):
@@ -778,7 +779,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             "is_filtered": bool(is_fav),
                             "is_configured": True,
                             "comp_key": comp_key,
-                            "source": "fctv33"
+                            "source": "fctv33",
                         })
                 except Exception as e:
                     print(f"   Aviso escaneando categoría {cat}: {e}")
@@ -885,7 +886,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                     "is_filtered": bool(is_fav),
                     "is_configured": True,
                     "comp_key": "motor",
-                    "source": "futbolenlatv"
+                    "source": "futbolenlatv",
                 })
                 continue
 
@@ -933,7 +934,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                 "is_filtered": bool(is_favorite),
                 "is_configured": is_configured,
                 "comp_key": comp_key,
-                "source": "futbolenlatv"
+                "source": "futbolenlatv",
             })
 
     except Exception as e:
