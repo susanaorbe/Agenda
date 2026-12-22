@@ -67,6 +67,16 @@ def _is_blocked_fctv_domain(domain: str) -> bool:
     return any(host == b or host.endswith(f".{b}") for b in BLOCKED_FCTV_DOMAINS)
 
 
+def _extract_host(url_or_href: str, base: str = FCTV_DIRECTORY_URL) -> str:
+    parsed = urlparse(urljoin(base, (url_or_href or "").strip()))
+    if parsed.scheme not in ("http", "https"):
+        return ""
+    host = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
+    if not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", host):
+        return ""
+    return host
+
+
 def _has_whole_word(text_norm: str, words: list[str]) -> bool:
     """Comprueba si alguna palabra aparece como palabra completa en un texto normalizado."""
     if not text_norm or not words:
@@ -179,12 +189,13 @@ def get_active_daddylive_domain() -> str:
 
 
 def get_dynamic_domain() -> str | None:
-    """Devuelve el dominio activo de FCTV33 leyendo el botón LINK de heylink.me."""
+    """Devuelve el dominio activo de FCTV33 leyendo el botón/enlace de heylink.me."""
+    clean_dir_url = FCTV_DIRECTORY_URL.strip().rstrip("]")
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=True,
-                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
             )
             context = browser.new_context(
                 user_agent=(
@@ -192,64 +203,130 @@ def get_dynamic_domain() -> str | None:
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/122.0.0.0 Safari/537.36"
                 ),
-                timezone_id="Europe/Madrid"
+                timezone_id="Europe/Madrid",
             )
             page = context.new_page()
-            link_href = None
-            try:
-                page.goto(FCTV_DIRECTORY_URL, timeout=35000, wait_until="domcontentloaded")
-                page.wait_for_selector("a[href]", timeout=20000)
-                page.wait_for_timeout(3000)
+            candidate_urls: list[str] = []
+            debug_items: list[str] = []
+            page_title = ""
+            final_page_url = clean_dir_url
+            is_not_found = False
 
-                anchors = page.locator("a[href]").all()
-                for a in anchors:
-                    txt = (a.inner_text() or "").strip().upper()
-                    aria = (a.get_attribute("aria-label") or "").strip().upper()
-                    href = (a.get_attribute("href") or "").strip()
-                    if not href or href.startswith(("#", "mailto:", "javascript:")):
-                        continue
-                    cand_domain = (urlparse(urljoin(FCTV_DIRECTORY_URL, href)).netloc or "").split("@")[-1].split(":")[0].lower()
-                    if _is_blocked_fctv_domain(cand_domain):
-                        continue
-                    if txt == "LINK" or aria == "LINK" or "FCTV" in txt:
-                        link_href = href
-                        break
+            try:
+                page.goto(clean_dir_url, timeout=35000, wait_until="domcontentloaded")
+                try:
+                    page.wait_for_selector("a[href], button[data-href], [role='link']", timeout=20000)
+                except Exception:
+                    pass
+                page.wait_for_timeout(4000)
+                try:
+                    page.wait_for_load_state("networkidle", timeout=5000)
+                except Exception:
+                    pass
+
+                page_title = (page.title() or "").strip()
+                final_page_url = page.url
+                body_text = (page.inner_text("body") or "").lower()
+                if "no encontrada" in page_title.lower() or "not found" in page_title.lower() or "no podemos encontrar la página" in body_text:
+                    is_not_found = True
+
+                raw_items = page.evaluate(r"""() => {
+                    const out = [];
+                    const nodes = document.querySelectorAll('a[href], button, [role="link"], [data-href], [data-url]');
+                    for (const el of nodes) {
+                        const txt = (el.innerText || el.textContent || '').trim();
+                        const aria = (el.getAttribute('aria-label') || '').trim();
+                        const href = (el.getAttribute('href') || el.getAttribute('data-href') || el.getAttribute('data-url') || '').trim();
+                        out.push({ txt, aria, href, tag: el.tagName.toLowerCase() });
+                    }
+                    return out;
+                }""")
+
+                priority_hrefs: list[str] = []
+                fallback_hrefs: list[str] = []
+
+                for item in raw_items:
+                    txt = (item.get("txt") or "").strip()
+                    aria = (item.get("aria") or "").strip()
+                    href = (item.get("href") or "").strip()
+                    txt_u = txt.upper()
+                    aria_u = aria.upper()
+
+                    if len(debug_items) < 12:
+                        debug_items.append(f"{item.get('tag')}: txt={txt!r} aria={aria!r} href={href!r}")
+
+                    if href and not href.startswith(("#", "mailto:", "javascript:")):
+                        abs_href = urljoin(final_page_url, href)
+                        host = _extract_host(abs_href, final_page_url)
+                        if host and not _is_blocked_fctv_domain(host):
+                            if txt_u == "LINK" or aria_u == "LINK" or "FCTV" in txt_u or "FCTV" in aria_u:
+                                if abs_href not in priority_hrefs:
+                                    priority_hrefs.append(abs_href)
+                            elif abs_href not in fallback_hrefs:
+                                fallback_hrefs.append(abs_href)
+
+                candidate_urls = priority_hrefs + fallback_hrefs
+
+                if not is_not_found and not candidate_urls:
+                    clickable_count = page.locator("a, button, [role='link']").count()
+                    for idx in range(min(clickable_count, 8)):
+                        loc = page.locator("a, button, [role='link']").nth(idx)
+                        try:
+                            txt_u = (loc.inner_text(timeout=600) or "").strip().upper()
+                            if any(k in txt_u for k in ("COOKIE", "PRIVACY", "LOGIN", "SIGN", "HELP", "CLOSE")):
+                                continue
+                            with context.expect_page(timeout=2500) as popup_info:
+                                loc.click(timeout=1200)
+                            popup = popup_info.value
+                            popup.wait_for_load_state("domcontentloaded", timeout=5000)
+                            host = _extract_host(popup.url, final_page_url)
+                            popup.close()
+                            if host and not _is_blocked_fctv_domain(host):
+                                candidate_urls.append(f"https://{host}/es?ptst=1")
+                                break
+                        except Exception:
+                            continue
             finally:
                 context.close()
                 browser.close()
 
-        if not link_href:
-            print("Aviso: No se encontró el botón LINK en heylink.me. FCTV33 se omitirá.")
+        if is_not_found:
+            print(
+                f"Aviso: {clean_dir_url} devolvió 404 (Página no encontrada en HeyLink.me). "
+                "Revisa si el slug cambió o fue eliminado. FCTV33 se omitirá."
+            )
             return None
 
-        parsed = urlparse(urljoin(FCTV_DIRECTORY_URL, link_href))
-        domain = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
-
-        if parsed.scheme not in ("http", "https") or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
-            print(f"Aviso: El botón LINK de heylink.me apunta a un destino inválido ({link_href}). FCTV33 se omitirá.")
-            return None
-        if _is_blocked_fctv_domain(domain):
-            print(f"Aviso: El dominio candidato {domain} está bloqueado. FCTV33 se omitirá.")
+        if not candidate_urls:
+            print(
+                f"Aviso: No se encontró el botón LINK en heylink.me "
+                f"(url={final_page_url}, title={page_title!r}, items={debug_items}). FCTV33 se omitirá."
+            )
             return None
 
         with create_http_session() as session:
-            resp = session.get(
-                f"https://{domain}/es?ptst=1",
-                headers=REQUEST_HEADERS,
-                timeout=10,
-                allow_redirects=True,
-            )
-            final_host = (urlparse(resp.url).netloc or domain).split("@")[-1].split(":")[0].lower()
-            if resp.status_code >= 400 or _is_blocked_fctv_domain(final_host):
-                print(
-                    f"Aviso: El dominio activo {domain} no es válido "
-                    f"(HTTP {resp.status_code}, final={final_host}). FCTV33 se omitirá."
-                )
-                return None
-            domain = final_host or domain
+            for cand_url in candidate_urls:
+                domain = _extract_host(cand_url, clean_dir_url)
+                if not domain or _is_blocked_fctv_domain(domain):
+                    continue
+                try:
+                    resp = session.get(
+                        f"https://{domain}/es?ptst=1",
+                        headers=REQUEST_HEADERS,
+                        timeout=10,
+                        allow_redirects=True,
+                    )
+                    final_host = (urlparse(resp.url).netloc or domain).split("@")[-1].split(":")[0].lower()
+                    if resp.status_code >= 400 or _is_blocked_fctv_domain(final_host):
+                        continue
+                    active = final_host or domain
+                    print(f"   -> Dominio FCTV activo validado desde heylink.me: {active}")
+                    return active
+                except Exception:
+                    continue
 
-        print(f"   -> Dominio FCTV activo validado desde heylink.me: {domain}")
-        return domain
+        print(f"Aviso: Ningún destino candidato de heylink.me respondió válidamente ({candidate_urls[:5]}). FCTV33 se omitirá.")
+        return None
     except Exception as e:
         print(f"Aviso: No se pudo obtener el dominio activo desde heylink.me ({e}). FCTV33 se omitirá.")
         return None
