@@ -32,11 +32,10 @@ from rules import (
     parse_row_elements,
 )
 
-FCTV_REDIRECT_URL = "https://fctv33.com/"
+FCTV_DIRECTORY_PRIMARY_URL = "https://heylink.me/fctvlink"
+FCTV_DEFAULT_ACTIVE_DOMAIN = "fctv33go.rest"
 
 BLOCKED_FCTV_DOMAINS = {
-    "fctv33.com",
-    "www.fctv33.com",
     "heylink.me",
     "www.heylink.me",
     "taplink.cc",
@@ -72,7 +71,7 @@ def _is_blocked_fctv_domain(domain: str) -> bool:
     return any(host == b or host.endswith(f".{b}") for b in BLOCKED_FCTV_DOMAINS)
 
 
-def _extract_host(url_or_href: str, base: str = FCTV_REDIRECT_URL) -> str:
+def _extract_host(url_or_href: str, base: str = FCTV_DIRECTORY_PRIMARY_URL) -> str:
     parsed = urlparse(urljoin(base, (url_or_href or "").strip()))
     if parsed.scheme not in ("http", "https"):
         return ""
@@ -193,10 +192,10 @@ def get_active_daddylive_domain() -> str:
     return "thedaddy.li"
 
 
-def _validate_fctv_domain(candidate_domain: str) -> str | None:
+def _validate_fctv_domain(candidate_domain: str, strict: bool = True) -> str | None:
     domain = (candidate_domain or "").strip().lower()
     if domain.startswith(("http://", "https://")):
-        domain = _extract_host(domain, FCTV_REDIRECT_URL)
+        domain = _extract_host(domain, FCTV_DIRECTORY_PRIMARY_URL)
     if not domain or _is_blocked_fctv_domain(domain):
         return None
     try:
@@ -208,65 +207,18 @@ def _validate_fctv_domain(candidate_domain: str) -> str | None:
                 allow_redirects=True,
             )
             final_host = (urlparse(resp.url).netloc or domain).split("@")[-1].split(":")[0].lower()
-            if resp.status_code >= 400 or _is_blocked_fctv_domain(final_host):
+            if _is_blocked_fctv_domain(final_host):
+                return None
+            if strict and resp.status_code >= 400:
                 return None
             return final_host or domain
     except Exception:
-        return None
+        return None if strict else domain
 
 
-def _resolve_fctv_domain_via_redirect_url(redirect_url: str = FCTV_REDIRECT_URL) -> str | None:
-    """Resuelve el dominio activo de FCTV33 exclusivamente desde https://fctv33.com/."""
-    candidates: list[str] = []
-
-    try:
-        with create_http_session() as session:
-            resp = session.get(
-                redirect_url,
-                headers=REQUEST_HEADERS,
-                timeout=REQUEST_TIMEOUT,
-                allow_redirects=True,
-            )
-            final_host = (urlparse(resp.url).netloc or "").split("@")[-1].split(":")[0].lower()
-            if final_host and not _is_blocked_fctv_domain(final_host):
-                candidates.append(final_host)
-
-            if resp.text:
-                soup = BeautifulSoup(resp.text, "html.parser")
-                meta_refresh = soup.find("meta", attrs={"http-equiv": re.compile(r"refresh", re.I)})
-                if meta_refresh and meta_refresh.get("content"):
-                    m = re.search(r"url\s*=\s*['\"]?([^'\";>\s]+)", meta_refresh["content"], re.I)
-                    if m:
-                        h = _extract_host(m.group(1), resp.url or redirect_url)
-                        if h and not _is_blocked_fctv_domain(h) and h not in candidates:
-                            candidates.append(h)
-
-                canonical = soup.find(
-                    "link",
-                    rel=lambda v: v and "canonical" in [x.lower() for x in (v if isinstance(v, list) else [v])],
-                )
-                if canonical and canonical.get("href"):
-                    h = _extract_host(canonical["href"], resp.url or redirect_url)
-                    if h and not _is_blocked_fctv_domain(h) and h not in candidates:
-                        candidates.append(h)
-
-                for m in re.findall(
-                    r"(?:window\.location(?:\.href)?|location\.replace|location\.assign)\s*\(?\s*['\"](https?://[^'\"]+)['\"]",
-                    resp.text,
-                    flags=re.I,
-                ):
-                    h = _extract_host(m, resp.url or redirect_url)
-                    if h and not _is_blocked_fctv_domain(h) and h not in candidates:
-                        candidates.append(h)
-    except Exception as e:
-        print(f"Aviso HTTP resolviendo {redirect_url}: {e}")
-
-    for cand in candidates:
-        active = _validate_fctv_domain(cand)
-        if active:
-            print(f"   -> Dominio FCTV activo validado desde {redirect_url}: {active}")
-            return active
-
+def _resolve_fctv_domain_from_heylink(directory_url: str) -> str | None:
+    """Intenta resolver el dominio activo de FCTV33 desde heylink.me (Official Link)."""
+    clean_dir_url = (directory_url or FCTV_DIRECTORY_PRIMARY_URL).strip().rstrip("]")
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(
@@ -274,42 +226,139 @@ def _resolve_fctv_domain_via_redirect_url(redirect_url: str = FCTV_REDIRECT_URL)
                 args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
             )
             context = browser.new_context(
-                user_agent=REQUEST_HEADERS["User-Agent"],
+                user_agent=(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/122.0.0.0 Safari/537.36"
+                ),
                 timezone_id="Europe/Madrid",
             )
             page = context.new_page()
+            candidate_urls: list[str] = []
+            debug_items: list[str] = []
+            page_title = ""
+            final_page_url = clean_dir_url
+            is_not_found = False
+            is_cf_challenge = False
+
             try:
-                page.goto(redirect_url, timeout=25000, wait_until="domcontentloaded")
-                page.wait_for_timeout(3500)
-                host = _extract_host(page.url, redirect_url)
-                if host and not _is_blocked_fctv_domain(host):
-                    active = _validate_fctv_domain(host)
-                    if active:
-                        print(f"   -> Dominio FCTV activo validado (Playwright) desde {redirect_url}: {active}")
-                        return active
+                page.goto(clean_dir_url, timeout=35000, wait_until="domcontentloaded")
+                try:
+                    page.wait_for_selector("a[href], button[data-href], [role='link']", timeout=15000)
+                except Exception:
+                    pass
+                page.wait_for_timeout(3000)
+
+                page_title = (page.title() or "").strip()
+                final_page_url = page.url
+                body_text = (page.inner_text("body") or "").lower()
+                if (
+                    "no encontrada" in page_title.lower()
+                    or "not found" in page_title.lower()
+                    or "no podemos encontrar la página" in body_text
+                ):
+                    is_not_found = True
+                is_cf_challenge = (
+                    "just a moment" in page_title.lower()
+                    or "cf-browser-verification" in body_text
+                    or "checking your browser" in body_text
+                )
+
+                if not is_not_found and not is_cf_challenge:
+                    raw_items = page.evaluate(r"""() => {
+                        const out = [];
+                        const nodes = document.querySelectorAll('a[href], button, [role="link"], [data-href], [data-url]');
+                        for (const el of nodes) {
+                            const txt = (el.innerText || el.textContent || '').trim();
+                            const aria = (el.getAttribute('aria-label') || '').trim();
+                            const href = (el.getAttribute('href') || el.getAttribute('data-href') || el.getAttribute('data-url') || '').trim();
+                            out.push({ txt, aria, href, tag: el.tagName.toLowerCase() });
+                        }
+                        return out;
+                    }""")
+
+                    priority_hrefs: list[str] = []
+                    fallback_hrefs: list[str] = []
+
+                    for item in raw_items:
+                        txt = (item.get("txt") or "").strip()
+                        aria = (item.get("aria") or "").strip()
+                        href = (item.get("href") or "").strip()
+                        txt_u = normalize_search_text(txt).upper()
+                        aria_u = normalize_search_text(aria).upper()
+
+                        if len(debug_items) < 12:
+                            debug_items.append(f"{item.get('tag')}: txt={txt!r} aria={aria!r} href={href!r}")
+
+                        if any(k in txt_u for k in ("APK", "TVBOX", "TV / TVBOX", "TELEGRAM")):
+                            continue
+
+                        if href and not href.startswith(("#", "mailto:", "javascript:")):
+                            abs_href = urljoin(final_page_url, href)
+                            host = _extract_host(abs_href, final_page_url)
+                            if host and not _is_blocked_fctv_domain(host):
+                                if (
+                                    "OFFICIAL LINK" in txt_u
+                                    or "OFFICIAL LINK" in aria_u
+                                    or txt_u == "LINK"
+                                    or aria_u == "LINK"
+                                    or "FCTV" in txt_u
+                                    or "FCTV" in aria_u
+                                ):
+                                    if abs_href not in priority_hrefs:
+                                        priority_hrefs.append(abs_href)
+                                elif abs_href not in fallback_hrefs:
+                                    fallback_hrefs.append(abs_href)
+
+                    candidate_urls = priority_hrefs + fallback_hrefs
             finally:
                 context.close()
                 browser.close()
-    except Exception as e:
-        print(f"Aviso Playwright resolviendo {redirect_url}: {e}")
 
-    return None
+        if is_not_found:
+            print(f"Aviso: {clean_dir_url} devolvió 404 en HeyLink.me.")
+            return None
+
+        if is_cf_challenge:
+            print(f"Aviso: Cloudflare bloqueó {clean_dir_url} (Just a moment...).")
+            return None
+
+        for cand_url in candidate_urls:
+            domain = _extract_host(cand_url, clean_dir_url)
+            active = _validate_fctv_domain(domain, strict=True)
+            if active:
+                print(f"   -> Dominio FCTV activo validado desde heylink.me: {active}")
+                return active
+
+        print(f"Aviso: No se encontró el botón Official Link en heylink.me (items={debug_items}).")
+        return None
+    except Exception as e:
+        print(f"Aviso: Error consultando {clean_dir_url} ({e}).")
+        return None
 
 
 def get_dynamic_domain() -> str | None:
-    """Devuelve el dominio activo de FCTV33 usando exclusivamente entorno o https://fctv33.com/."""
-    env_override = (os.getenv("FCTV_DOMAIN") or os.getenv("FCTV_BASE_URL") or "").strip()
-    if env_override:
-        validated_env = _validate_fctv_domain(env_override)
-        if validated_env:
-            print(f"   -> Dominio FCTV activo validado desde entorno: {validated_env}")
-            return validated_env
+    """
+    1. Intenta resolver el dominio activo desde https://heylink.me/fctvlink (o FCTV_DIRECTORY_URL).
+    2. Si no puede, usa el dominio activo configurado/por defecto (FCTV_DOMAIN / fctv33go.rest).
+    """
+    env_dir = (os.getenv("FCTV_DIRECTORY_URL") or FCTV_DIRECTORY_URL or FCTV_DIRECTORY_PRIMARY_URL).strip()
+    env_active_domain = (
+        os.getenv("FCTV_DOMAIN")
+        or os.getenv("FCTV_BASE_URL")
+        or FCTV_DEFAULT_ACTIVE_DOMAIN
+    ).strip()
 
-    via_redirect = _resolve_fctv_domain_via_redirect_url(FCTV_REDIRECT_URL)
-    if via_redirect:
-        return via_redirect
+    resolved_from_dir = _resolve_fctv_domain_from_heylink(env_dir)
+    if resolved_from_dir:
+        return resolved_from_dir
 
-    print(f"Aviso: No se pudo obtener el dominio activo desde {FCTV_REDIRECT_URL}. FCTV33 se omitirá.")
+    validated_fallback = _validate_fctv_domain(env_active_domain, strict=False)
+    if validated_fallback:
+        print(f"   -> Usando dominio FCTV activo de respaldo: {validated_fallback}")
+        return validated_fallback
+
+    print("Aviso: FCTV33 se omitirá: ni el directorio ni el dominio activo de respaldo son válidos.")
     return None
 
 
@@ -321,10 +370,10 @@ def dismiss_consent_banner(page) -> None:
             return
 
         candidate_buttons = consent_root.locator(
-            "button.fc-cta-consent, button[aria-label*=\x27consent\x27 i], button[aria-label*=\x27accept\x27 i], "
-            "button[aria-label*=\x27aceptar\x27 i], button[aria-label*=\x27consentir\x27 i], "
-            "button:has-text(\x27Consentir\x27), button:has-text(\x27Aceptar\x27), "
-            "button:has-text(\x27Accept\x27), button:has-text(\x27Consent\x27), button:has-text(\x27Agree\x27)"
+            "button.fc-cta-consent, button[aria-label*='consent' i], button[aria-label*='accept' i], "
+            "button[aria-label*='aceptar' i], button[aria-label*='consentir' i], "
+            "button:has-text('Consentir'), button:has-text('Aceptar'), "
+            "button:has-text('Accept'), button:has-text('Consent'), button:has-text('Agree')"
         )
         for i in range(candidate_buttons.count()):
             btn = candidate_buttons.nth(i)
@@ -821,7 +870,7 @@ def fetch_and_parse_agenda() -> list[dict]:
                     seen_events.add(event_key)
                     futbolenlatv_results.append(ev_copy)
     else:
-        print("Aviso: FCTV33 se omitirá en esta generación: no hay un dominio activo válido (fctv33.com no disponible).")
+        print("Aviso: FCTV33 se omitirá en esta generación: no hay un dominio activo válido.")
 
     try:
         with create_http_session() as session:
