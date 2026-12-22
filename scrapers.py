@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta
 import json
+import os
 import re
 from urllib.parse import urljoin, urlparse
 
@@ -188,8 +189,37 @@ def get_active_daddylive_domain() -> str:
     return "thedaddy.li"
 
 
+def _validate_fctv_domain(candidate_domain: str) -> str | None:
+    domain = (candidate_domain or "").strip().lower()
+    if domain.startswith(("http://", "https://")):
+        domain = _extract_host(domain, FCTV_DIRECTORY_URL)
+    if not domain or _is_blocked_fctv_domain(domain):
+        return None
+    try:
+        with create_http_session() as session:
+            resp = session.get(
+                f"https://{domain}/es?ptst=1",
+                headers=REQUEST_HEADERS,
+                timeout=10,
+                allow_redirects=True,
+            )
+            final_host = (urlparse(resp.url).netloc or domain).split("@")[-1].split(":")[0].lower()
+            if resp.status_code >= 400 or _is_blocked_fctv_domain(final_host):
+                return None
+            return final_host or domain
+    except Exception:
+        return None
+
+
 def get_dynamic_domain() -> str | None:
-    """Devuelve el dominio activo de FCTV33 leyendo el botón/enlace de heylink.me."""
+    """Devuelve el dominio activo de FCTV33 leyendo el botón Official Link de heylink.me (con fallback env)."""
+    env_override = (os.getenv("FCTV_DOMAIN") or os.getenv("FCTV_BASE_URL") or "").strip()
+    if env_override:
+        validated_env = _validate_fctv_domain(env_override)
+        if validated_env:
+            print(f"   -> Dominio FCTV activo validado desde entorno: {validated_env}")
+            return validated_env
+
     clean_dir_url = FCTV_DIRECTORY_URL.strip().rstrip("]")
     try:
         with sync_playwright() as p:
@@ -215,7 +245,7 @@ def get_dynamic_domain() -> str | None:
             try:
                 page.goto(clean_dir_url, timeout=35000, wait_until="domcontentloaded")
                 try:
-                    page.wait_for_selector("a[href], button[data-href], [role='link']", timeout=20000)
+                    page.wait_for_selector("a[href], button[data-href], [role=\x27link\x27]", timeout=20000)
                 except Exception:
                     pass
                 page.wait_for_timeout(4000)
@@ -227,7 +257,11 @@ def get_dynamic_domain() -> str | None:
                 page_title = (page.title() or "").strip()
                 final_page_url = page.url
                 body_text = (page.inner_text("body") or "").lower()
-                if "no encontrada" in page_title.lower() or "not found" in page_title.lower() or "no podemos encontrar la página" in body_text:
+                if (
+                    "no encontrada" in page_title.lower()
+                    or "not found" in page_title.lower()
+                    or "no podemos encontrar la página" in body_text
+                ):
                     is_not_found = True
 
                 raw_items = page.evaluate(r"""() => {
@@ -249,17 +283,27 @@ def get_dynamic_domain() -> str | None:
                     txt = (item.get("txt") or "").strip()
                     aria = (item.get("aria") or "").strip()
                     href = (item.get("href") or "").strip()
-                    txt_u = txt.upper()
-                    aria_u = aria.upper()
+                    txt_u = normalize_search_text(txt).upper()
+                    aria_u = normalize_search_text(aria).upper()
 
                     if len(debug_items) < 12:
                         debug_items.append(f"{item.get('tag')}: txt={txt!r} aria={aria!r} href={href!r}")
+
+                    if any(k in txt_u for k in ("APK", "TVBOX", "TV / TVBOX", "TELEGRAM")):
+                        continue
 
                     if href and not href.startswith(("#", "mailto:", "javascript:")):
                         abs_href = urljoin(final_page_url, href)
                         host = _extract_host(abs_href, final_page_url)
                         if host and not _is_blocked_fctv_domain(host):
-                            if txt_u == "LINK" or aria_u == "LINK" or "FCTV" in txt_u or "FCTV" in aria_u:
+                            if (
+                                "OFFICIAL LINK" in txt_u
+                                or "OFFICIAL LINK" in aria_u
+                                or txt_u == "LINK"
+                                or aria_u == "LINK"
+                                or "FCTV" in txt_u
+                                or "FCTV" in aria_u
+                            ):
                                 if abs_href not in priority_hrefs:
                                     priority_hrefs.append(abs_href)
                             elif abs_href not in fallback_hrefs:
@@ -268,12 +312,12 @@ def get_dynamic_domain() -> str | None:
                 candidate_urls = priority_hrefs + fallback_hrefs
 
                 if not is_not_found and not candidate_urls:
-                    clickable_count = page.locator("a, button, [role='link']").count()
+                    clickable_count = page.locator("a, button, [role=\x27link\x27]").count()
                     for idx in range(min(clickable_count, 8)):
-                        loc = page.locator("a, button, [role='link']").nth(idx)
+                        loc = page.locator("a, button, [role=\x27link\x27]").nth(idx)
                         try:
-                            txt_u = (loc.inner_text(timeout=600) or "").strip().upper()
-                            if any(k in txt_u for k in ("COOKIE", "PRIVACY", "LOGIN", "SIGN", "HELP", "CLOSE")):
+                            txt_u = normalize_search_text(loc.inner_text(timeout=600) or "").upper()
+                            if any(k in txt_u for k in ("APK", "TVBOX", "TELEGRAM", "COOKIE", "PRIVACY", "LOGIN", "SIGN", "HELP", "CLOSE")):
                                 continue
                             with context.expect_page(timeout=2500) as popup_info:
                                 loc.click(timeout=1200)
@@ -299,31 +343,17 @@ def get_dynamic_domain() -> str | None:
 
         if not candidate_urls:
             print(
-                f"Aviso: No se encontró el botón LINK en heylink.me "
+                f"Aviso: No se encontró el botón Official Link en heylink.me "
                 f"(url={final_page_url}, title={page_title!r}, items={debug_items}). FCTV33 se omitirá."
             )
             return None
 
-        with create_http_session() as session:
-            for cand_url in candidate_urls:
-                domain = _extract_host(cand_url, clean_dir_url)
-                if not domain or _is_blocked_fctv_domain(domain):
-                    continue
-                try:
-                    resp = session.get(
-                        f"https://{domain}/es?ptst=1",
-                        headers=REQUEST_HEADERS,
-                        timeout=10,
-                        allow_redirects=True,
-                    )
-                    final_host = (urlparse(resp.url).netloc or domain).split("@")[-1].split(":")[0].lower()
-                    if resp.status_code >= 400 or _is_blocked_fctv_domain(final_host):
-                        continue
-                    active = final_host or domain
-                    print(f"   -> Dominio FCTV activo validado desde heylink.me: {active}")
-                    return active
-                except Exception:
-                    continue
+        for cand_url in candidate_urls:
+            domain = _extract_host(cand_url, clean_dir_url)
+            active = _validate_fctv_domain(domain)
+            if active:
+                print(f"   -> Dominio FCTV activo validado desde heylink.me: {active}")
+                return active
 
         print(f"Aviso: Ningún destino candidato de heylink.me respondió válidamente ({candidate_urls[:5]}). FCTV33 se omitirá.")
         return None
@@ -340,10 +370,10 @@ def dismiss_consent_banner(page) -> None:
             return
 
         candidate_buttons = consent_root.locator(
-            "button.fc-cta-consent, button[aria-label*='consent' i], button[aria-label*='accept' i], "
-            "button[aria-label*='aceptar' i], button[aria-label*='consentir' i], "
-            "button:has-text('Consentir'), button:has-text('Aceptar'), "
-            "button:has-text('Accept'), button:has-text('Consent'), button:has-text('Agree')"
+            "button.fc-cta-consent, button[aria-label*=\x27consent\x27 i], button[aria-label*=\x27accept\x27 i], "
+            "button[aria-label*=\x27aceptar\x27 i], button[aria-label*=\x27consentir\x27 i], "
+            "button:has-text(\x27Consentir\x27), button:has-text(\x27Aceptar\x27), "
+            "button:has-text(\x27Accept\x27), button:has-text(\x27Consent\x27), button:has-text(\x27Agree\x27)"
         )
         for i in range(candidate_buttons.count()):
             btn = candidate_buttons.nth(i)
@@ -781,7 +811,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             query += "icg=RVM&ilang=es"
                         elif "ilang=" not in query:
                             query += "&ilang=es"
-                        normalized_url = f"{parsed_url.scheme or 'https'}://{parsed_url.netloc}{parsed_url.path}?{query}"
+                        normalized_url = f"{parsed_url.scheme or \x27https\x27}://{parsed_url.netloc}{parsed_url.path}?{query}"
 
                         global_seen_urls.add(canonical_url)
 
