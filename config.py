@@ -184,19 +184,18 @@ BASKETBALL_TEAM_CANONICAL_MAP = {
 }
 
 TEAM_CANONICAL_MAP = {
-    # Fútbol
     "1 fc union berlin": "1. FC UNION BERLIN", "1 fsv mainz 05": "MAINZ 05",
-    "aek athens": "AEK FC", "aj auxerre": "AUXERRE", "angers sco": "ANGERS", "as roma women" : "AS ROMA FEMENINO ", "atletico madrid": "AT. MADRID",
+    "aek athens": "AEK FC", "aj auxerre": "AUXERRE", "angers sco": "ANGERS", "as roma women": "AS ROMA FEMENINO ", "atletico madrid": "AT. MADRID",
     "bayer 04 leverkusen": "BAYER LEVERKUSEN", "bayern munich": "FC BAYERN", "blackburn rovers": "BLACKBURN", "borussia monchengladbach": "BORUSSIA M'GLADBACH",
     "bournemouth afc": "BOURNEMOUTH", "brighton hove albion": "BRIGHTON",
     "ca osasuna": "OSASUNA", "cd alaves women": "ALAVÉS FEMENINO", "cf estrela amadora sad": "ESTRELA AMADORA", "como": "COMO 1907", "coventry": "COVENTRY CITY",
     "deportivo alaves": "ALAVÉS", "deportivo alavs": "ALAVÉS",
     "elche cf": "ELCHE",
-    "fc famalicao": "FC FAMALICÃO", "fc augsburg": "AUGSBURG", "fc bayern munich": "FC BAYERN", "fc kln": "FC KÖLN", "fc shakhtar donetsk": "SHAKHTAR DONETSK", 
+    "fc famalicao": "FC FAMALICÃO", "fc augsburg": "AUGSBURG", "fc bayern munich": "FC BAYERN", "fc kln": "FC KÖLN", "fc shakhtar donetsk": "SHAKHTAR DONETSK",
     "fk bodo glimt": "BODØ/GLIMT",
     "havre athletic club": "LE HAVRE AC", "hull": "HULL CITY",
     "lecce": "US LECCE", "leeds united": "LEEDS UTD", "losc lille": "LILLE", "lyon": "O. LYONNAIS",
-    "madrid cff women": "MADRID CFF", "man utd": "MANCHESTER UNITED", "man united": "MANCHESTER UNITED", "manchester utd": "MANCHESTER UNITED", 
+    "madrid cff women": "MADRID CFF", "man utd": "MANCHESTER UNITED", "man united": "MANCHESTER UNITED", "manchester utd": "MANCHESTER UNITED",
     "maritimo": "MARÍTIMO", "marseille": "O. MARSEILLE",
     "nacional da madeira": "CD NACIONAL", "newcastle united": "NEWCASTLE", "norwich": "NORWICH CITY",
     "ogc nice": "NICE",
@@ -204,13 +203,12 @@ TEAM_CANONICAL_MAP = {
     "queens park rangers": "QPR",
     "rc celta": "CELTA", "rc deportivo": "DEPORTIVO", "rc lens": "LENS", "rc strasbourg alsace": "STRASBOURG ALSACE", "rcd espanyol de barcelona": "ESPANYOL",
     "real jaen cf": "REAL JAÉN", "real madrid castilla": "RM CASTILLA", "real madrid women": "REAL MADRID FEMENINO",
-    "sabah baku": "SABAH FK", "sc freiburg": "FREIBURG", "sc paderborn 07": "PADERBORN 07", "sd huesca": "HUESCA", "sk slavia praha": "SLAVIA PRAHA", 
-    "sporting braga": "SC BRAGA", "stade brestois 29": "STADE BRESTOIS", "stade rennais fc": "RENNES", "sv 07 elversberg": "SV ELVERSBERG", 
+    "sabah baku": "SABAH FK", "sc freiburg": "FREIBURG", "sc paderborn 07": "PADERBORN 07", "sd huesca": "HUESCA", "sk slavia praha": "SLAVIA PRAHA",
+    "sporting braga": "SC BRAGA", "stade brestois 29": "STADE BRESTOIS", "stade rennais fc": "RENNES", "sv 07 elversberg": "SV ELVERSBERG",
     "sv werder bremen": "WERDER BREMEN",
     "tottenham hotspur": "TOTTENHAM", "toulouse fc": "TOULOUSE", "tsg hoffenheim": "HOFFENHEIM",
     "venezia": "VENEZIA FC", "vfb stuttgart": "STUTTGART", "viking": "VIKING FK", "villarreal cf": "VILLARREAL",
     "west bromwich albion": "WEST BROM",
-    # Selecciones
     "gales": "WALES",
     "northern ireland": "IRLANDA DEL NORTE",
     "republica irlanda": "IRELAND",
