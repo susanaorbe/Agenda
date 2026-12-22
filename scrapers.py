@@ -31,6 +31,41 @@ from rules import (
     parse_row_elements,
 )
 
+BLOCKED_FCTV_DOMAINS = {
+    "heylink.me",
+    "www.heylink.me",
+    "taplink.cc",
+    "taplink.at",
+    "mob.bio",
+    "www.mob.bio",
+    "cloudflare.com",
+    "www.cloudflare.com",
+    "challenges.cloudflare.com",
+    "google.com",
+    "www.google.com",
+    "apple.com",
+    "apps.apple.com",
+    "play.google.com",
+    "facebook.com",
+    "www.facebook.com",
+    "instagram.com",
+    "www.instagram.com",
+    "tiktok.com",
+    "www.tiktok.com",
+    "x.com",
+    "twitter.com",
+    "youtube.com",
+    "www.youtube.com",
+    "t.me",
+}
+
+
+def _is_blocked_fctv_domain(domain: str) -> bool:
+    host = (domain or "").strip().lower()
+    if not host:
+        return True
+    return any(host == b or host.endswith(f".{b}") for b in BLOCKED_FCTV_DOMAINS)
+
 
 def _has_whole_word(text_norm: str, words: list[str]) -> bool:
     """Comprueba si alguna palabra aparece como palabra completa en un texto normalizado."""
@@ -164,25 +199,21 @@ def get_dynamic_domain() -> str | None:
             try:
                 page.goto(FCTV_DIRECTORY_URL, timeout=35000, wait_until="domcontentloaded")
                 page.wait_for_selector("a[href]", timeout=20000)
-                page.wait_for_timeout(1500)
+                page.wait_for_timeout(3000)
 
                 anchors = page.locator("a[href]").all()
                 for a in anchors:
                     txt = (a.inner_text() or "").strip().upper()
-                    if txt == "LINK":
-                        link_href = a.get_attribute("href")
+                    aria = (a.get_attribute("aria-label") or "").strip().upper()
+                    href = (a.get_attribute("href") or "").strip()
+                    if not href or href.startswith(("#", "mailto:", "javascript:")):
+                        continue
+                    cand_domain = (urlparse(urljoin(FCTV_DIRECTORY_URL, href)).netloc or "").split("@")[-1].split(":")[0].lower()
+                    if _is_blocked_fctv_domain(cand_domain):
+                        continue
+                    if txt == "LINK" or aria == "LINK" or "FCTV" in txt:
+                        link_href = href
                         break
-
-                if not link_href:
-                    for a in anchors:
-                        href = (a.get_attribute("href") or "").strip()
-                        if not href or href.startswith(("#", "mailto:", "javascript:")):
-                            continue
-                        parsed_cand = urlparse(urljoin(FCTV_DIRECTORY_URL, href))
-                        host_cand = (parsed_cand.netloc or "").split("@")[-1].split(":")[0].lower()
-                        if host_cand and "heylink.me" not in host_cand and "taplink" not in host_cand:
-                            link_href = href
-                            break
             finally:
                 context.close()
                 browser.close()
@@ -197,8 +228,8 @@ def get_dynamic_domain() -> str | None:
         if parsed.scheme not in ("http", "https") or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
             print(f"Aviso: El botón LINK de heylink.me apunta a un destino inválido ({link_href}). FCTV33 se omitirá.")
             return None
-        if "heylink.me" in domain or "taplink.cc" in domain or "taplink.at" in domain:
-            print("Aviso: El botón LINK de heylink.me sigue apuntando al directorio. FCTV33 se omitirá.")
+        if _is_blocked_fctv_domain(domain):
+            print(f"Aviso: El dominio candidato {domain} está bloqueado. FCTV33 se omitirá.")
             return None
 
         with create_http_session() as session:
@@ -208,9 +239,14 @@ def get_dynamic_domain() -> str | None:
                 timeout=10,
                 allow_redirects=True,
             )
-            if resp.status_code >= 500:
-                print(f"Aviso: El dominio activo {domain} no responde (HTTP {resp.status_code}). FCTV33 se omitirá.")
+            final_host = (urlparse(resp.url).netloc or domain).split("@")[-1].split(":")[0].lower()
+            if resp.status_code >= 400 or _is_blocked_fctv_domain(final_host):
+                print(
+                    f"Aviso: El dominio activo {domain} no es válido "
+                    f"(HTTP {resp.status_code}, final={final_host}). FCTV33 se omitirá."
+                )
                 return None
+            domain = final_host or domain
 
         print(f"   -> Dominio FCTV activo validado desde heylink.me: {domain}")
         return domain
