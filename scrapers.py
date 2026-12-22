@@ -245,7 +245,7 @@ def get_dynamic_domain() -> str | None:
             try:
                 page.goto(clean_dir_url, timeout=35000, wait_until="domcontentloaded")
                 try:
-                    page.wait_for_selector("a[href], button[data-href], [role=\x27link\x27]", timeout=20000)
+                    page.wait_for_selector("a[href], button[data-href], [role='link']", timeout=20000)
                 except Exception:
                     pass
                 page.wait_for_timeout(4000)
@@ -312,9 +312,9 @@ def get_dynamic_domain() -> str | None:
                 candidate_urls = priority_hrefs + fallback_hrefs
 
                 if not is_not_found and not candidate_urls:
-                    clickable_count = page.locator("a, button, [role=\x27link\x27]").count()
+                    clickable_count = page.locator("a, button, [role='link']").count()
                     for idx in range(min(clickable_count, 8)):
-                        loc = page.locator("a, button, [role=\x27link\x27]").nth(idx)
+                        loc = page.locator("a, button, [role='link']").nth(idx)
                         try:
                             txt_u = normalize_search_text(loc.inner_text(timeout=600) or "").upper()
                             if any(k in txt_u for k in ("APK", "TVBOX", "TELEGRAM", "COOKIE", "PRIVACY", "LOGIN", "SIGN", "HELP", "CLOSE")):
@@ -370,10 +370,10 @@ def dismiss_consent_banner(page) -> None:
             return
 
         candidate_buttons = consent_root.locator(
-            "button.fc-cta-consent, button[aria-label*=\x27consent\x27 i], button[aria-label*=\x27accept\x27 i], "
-            "button[aria-label*=\x27aceptar\x27 i], button[aria-label*=\x27consentir\x27 i], "
-            "button:has-text(\x27Consentir\x27), button:has-text(\x27Aceptar\x27), "
-            "button:has-text(\x27Accept\x27), button:has-text(\x27Consent\x27), button:has-text(\x27Agree\x27)"
+            "button.fc-cta-consent, button[aria-label*='consent' i], button[aria-label*='accept' i], "
+            "button[aria-label*='aceptar' i], button[aria-label*='consentir' i], "
+            "button:has-text('Consentir'), button:has-text('Aceptar'), "
+            "button:has-text('Accept'), button:has-text('Consent'), button:has-text('Agree')"
         )
         for i in range(candidate_buttons.count()):
             btn = candidate_buttons.nth(i)
@@ -811,7 +811,8 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                             query += "icg=RVM&ilang=es"
                         elif "ilang=" not in query:
                             query += "&ilang=es"
-                        normalized_url = f"{parsed_url.scheme or \x27https\x27}://{parsed_url.netloc}{parsed_url.path}?{query}"
+                        scheme = parsed_url.scheme or "https"
+                        normalized_url = f"{scheme}://{parsed_url.netloc}{parsed_url.path}?{query}"
 
                         global_seen_urls.add(canonical_url)
 
