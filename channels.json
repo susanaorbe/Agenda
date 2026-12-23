@@ -2366,7 +2366,7 @@
       "code": "",
       "url": "https://cdnlivetv.tv/api/v1/channels/player/?name=Canal%2B%20Live%209%20FR&code=&user=cdnlivetv&plan=free",
       "image": "",
-      "status": "online",
+      "status": "offline",
       "viewers": 0
     },
     {
