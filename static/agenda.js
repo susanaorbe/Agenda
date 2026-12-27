@@ -511,6 +511,8 @@ function switchView(viewName) {
 }
 
 async function initApp() {
+    // === BLOQUE CDN LIVE (comentado temporalmente; descomentar para volver a usar) ===
+    /*
     try {
         const response = await fetch('./channels.json');
         const jsonResult = await response.json();
@@ -527,6 +529,23 @@ async function initApp() {
     if (!Array.isArray(allCatalogChannels) || allCatalogChannels.length === 0) {
         allCatalogChannels = Array.isArray(EMBEDDED_CHANNELS) ? EMBEDDED_CHANNELS : [];
     }
+    */
+    // === FIN BLOQUE CDN LIVE ===
+
+    const ddlList = (typeof EMBEDDED_DADDYLIVE_CHANNELS !== 'undefined' && Array.isArray(EMBEDDED_DADDYLIVE_CHANNELS))
+        ? EMBEDDED_DADDYLIVE_CHANNELS.map((ch, i) => ({
+            id: ch.id || `ddl-${i + 1}`,
+            name: String(ch.name || '').trim(),
+            url: ch.url || '',
+            image: ch.logo || ch.image || '',
+            source: 'daddylive',
+            badge: 'DDL'
+        })).filter(ch => ch.name)
+        : [];
+
+    // Para combinar con CDN Live en el futuro, descomenta el bloque anterior y usa:
+    // allCatalogChannels = [...allCatalogChannels, ...ddlList];
+    allCatalogChannels = [...ddlList];
 
     allCatalogChannels.sort((a, b) => {
         const nameA = (a.name || '').trim();
@@ -626,6 +645,19 @@ function findCatalogChannel(channelName, countryHint = '') {
     return null;
 }
 
+function safeDaddyLiveUrl(ch) {
+    if (!ch) return null;
+    const raw = String(ch.url || ch.player_url || '').trim();
+    if (!raw) return null;
+    try {
+        const u = new URL(raw);
+        if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+        return u.href;
+    } catch (_) {
+        return null;
+    }
+}
+
 function safePlayerUrl(ch) {
     if (!ch) return null;
     const raw = String(ch.player_url || ch.url || '').trim();
@@ -685,7 +717,6 @@ async function togglePlayerFullscreen() {
             await target.requestFullscreen({ navigationUI: 'hide' });
         }
     } catch (_) {
-        // Ignorado si el navegador o el embed bloquean Fullscreen API
     } finally {
         syncFullscreenButtonLabel();
     }
@@ -758,20 +789,33 @@ function renderChannelsGrid(channels) {
     const favs = getFavoriteChannels();
 
     grid.innerHTML = channels.map(ch => {
-        const playable = Boolean(safePlayerUrl(ch));
-        const url = safePlayerUrl(ch);
+        const isDdl = ch.source === 'daddylive';
+        const url = isDdl ? safeDaddyLiveUrl(ch) : safePlayerUrl(ch);
+        const playable = Boolean(url);
         const isFav = favs.includes(ch.name);
-        const img = ch.image ? `<img src="${ch.image}" class="channel-logo" alt="" loading="lazy" onerror="this.style.display='none'">` : `<div class="channel-logo"></div>`;
+        const img = ch.image
+            ? `<img src="${ch.image}" class="channel-logo" alt="" loading="lazy" onerror="this.style.display='none'">`
+            : `<div class="channel-logo"></div>`;
+        const escapedName = ch.name.replace(/'/g, "\\'");
+        const badgeHtml = isDdl
+            ? `<span style="font-size:0.65rem;font-weight:700;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);padding:1px 5px;border-radius:4px;margin-left:6px;">DDL</span>`
+            : '';
+
+        const actionHtml = playable
+            ? (isDdl
+                ? `<a href="${url}" target="_blank" rel="noopener noreferrer" class="channel-action" title="Abrir canal en DaddyLive">↗ Ver</a>`
+                : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}')">▶ Ver</a>`)
+            : '<span style="font-size:0.7rem; color:var(--text-muted)">No disponible</span>';
 
         return `
             <div class="channel-card">
                 <div class="channel-info">
                     ${img}
-                    <div class="channel-name" title="${ch.name}">${ch.name}</div>
+                    <div class="channel-name" title="${ch.name}">${ch.name}${badgeHtml}</div>
                 </div>
                 <div class="channel-actions">
-                    <button class="channel-fav-btn ${isFav ? 'is-fav' : ''}" onclick="toggleChannelFavorite('${ch.name.replace(/'/g, "\\'")}')" title="${isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}">⭐</button>
-                    ${playable ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${ch.name.replace(/'/g, "\\'")}', '${url}')">▶ Ver</a>` : '<span style="font-size:0.7rem; color:var(--text-muted)">No disponible</span>'}
+                    <button class="channel-fav-btn ${isFav ? 'is-fav' : ''}" onclick="toggleChannelFavorite('${escapedName}')" title="${isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}">⭐</button>
+                    ${actionHtml}
                 </div>
             </div>
         `;
