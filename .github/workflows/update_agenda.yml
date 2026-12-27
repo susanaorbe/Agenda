@@ -58,7 +58,6 @@ jobs:
       - name: Ejecutar script de actualización
         env:
           PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
-          DADDYLIVE_RESOLVE_SOURCES_LIMIT: "20"
           AGENDA_USER: ${{ secrets.AGENDA_USER }}
           AGENDA_PASS: ${{ secrets.AGENDA_PASS }}
         run: |
