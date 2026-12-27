@@ -193,34 +193,119 @@ def get_active_daddylive_domain() -> str:
 
 
 def _extract_daddylive_stream_sources(page, channel_url: str, stream_id: str) -> list[dict]:
-    """Intenta obtener las URLs de iframe/stream reales de un canal sin incluir watch.php."""
+    """Intenta obtener las URLs de iframe/stream reales de un canal (incluyendo PLAYER 1..7) sin incluir watch.php."""
     sources: list[dict] = []
     seen_urls: set[str] = set()
+    observed_urls: list[str] = []
+
+    def _is_valid_player_url(raw_u: str) -> str:
+        clean_u = (raw_u or "").strip()
+        if not clean_u or clean_u.startswith(("data:", "blob:", "javascript:")):
+            return ""
+        abs_u = urljoin(channel_url, clean_u)
+        parsed_u = urlparse(abs_u)
+        if parsed_u.scheme not in ("http", "https") or not parsed_u.netloc:
+            return ""
+        path_l = (parsed_u.path or "").lower()
+        if "/watch.php" in path_l:
+            return ""
+        if any(ext in path_l for ext in (".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2")):
+            return ""
+        return abs_u
 
     def _add(label: str, raw_u: str) -> None:
-        clean_u = (raw_u or "").strip()
-        if not clean_u or clean_u in seen_urls:
+        abs_u = _is_valid_player_url(raw_u)
+        if not abs_u or abs_u in seen_urls:
             return
-        parsed_u = urlparse(clean_u)
-        if parsed_u.scheme not in ("http", "https") or not parsed_u.netloc:
-            return
-        if "/watch.php" in (parsed_u.path or "").lower():
-            return
-        seen_urls.add(clean_u)
-        sources.append({"label": label, "url": clean_u})
+        seen_urls.add(abs_u)
+        sources.append({"label": label, "url": abs_u})
+
+    def _record_observed(raw_u: str) -> None:
+        abs_u = _is_valid_player_url(raw_u)
+        if abs_u and abs_u not in observed_urls:
+            observed_urls.append(abs_u)
+
+    def _on_request(req) -> None:
+        if req.resource_type in ("document", "iframe"):
+            _record_observed(req.url)
+
+    def _on_frame_nav(frame) -> None:
+        if frame != page.main_frame:
+            _record_observed(frame.url)
+
+    page.on("request", _on_request)
+    page.on("framenavigated", _on_frame_nav)
 
     try:
         page.goto(channel_url, timeout=18000, wait_until="domcontentloaded")
         page.wait_for_timeout(1200)
-        iframe_srcs = page.evaluate("""() => {
-            return Array.from(document.querySelectorAll('iframe[src]'))
-                .map(el => el.getAttribute('src') || '')
-                .filter(Boolean);
+
+        def _collect_current_iframes(prefix: str) -> None:
+            iframe_srcs = page.evaluate("""() => {
+                const out = [];
+                for (const el of document.querySelectorAll('iframe')) {
+                    const src = el.getAttribute('src') || el.getAttribute('data-src') || el.src || '';
+                    if (src) out.push(src);
+                }
+                return out;
+            }""")
+            for idx, src in enumerate(iframe_srcs, start=1):
+                label = prefix if idx == 1 else f"{prefix} ({idx})"
+                _add(label, src)
+
+        _collect_current_iframes("Player 1")
+
+        player_buttons = page.evaluate("""() => {
+            const re = /^(?:player|server|stream|ch|canal|opci[oó]n)\\s*#?\\s*([1-9]|10)$/i;
+            const results = [];
+            const seenText = new Set();
+            const roots = [document];
+            for (const f of document.querySelectorAll('iframe')) {
+                try { if (f.contentDocument) roots.push(f.contentDocument); } catch (_) {}
+            }
+            for (const root of roots) {
+                const els = root.querySelectorAll('button, a, [role="tab"], [data-player], [onclick]');
+                for (const el of els) {
+                    const txt = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+                    const m = txt.match(re);
+                    if (!m) continue;
+                    const key = txt.toLowerCase();
+                    if (seenText.has(key)) continue;
+                    seenText.add(key);
+                    results.push({ text: txt, num: parseInt(m[1], 10) });
+                }
+            }
+            results.sort((a, b) => a.num - b.num);
+            return results;
         }""")
-        for idx, src in enumerate(iframe_srcs, start=1):
-            _add(f"Opción {idx}", urljoin(channel_url, src))
+
+        for btn in player_buttons[:10]:
+            label = f"Player {btn['num']}"
+            before_count = len(observed_urls)
+            try:
+                loc = page.get_by_role("button", name=re.compile(rf"^\s*{re.escape(btn['text'])}\s*$", re.I)).first
+                if loc.count() == 0:
+                    loc = page.locator("button, a, [role='tab']").filter(
+                        has_text=re.compile(rf"^\s*{re.escape(btn['text'])}\s*$", re.I)
+                    ).first
+                if loc.count() > 0:
+                    loc.click(timeout=2500)
+                    page.wait_for_timeout(900)
+                    _collect_current_iframes(label)
+                    for obs_u in observed_urls[before_count:]:
+                        if obs_u != channel_url and obs_u not in seen_urls:
+                            _add(label, obs_u)
+                            break
+            except Exception:
+                continue
     except Exception:
         pass
+    finally:
+        try:
+            page.remove_listener("request", _on_request)
+            page.remove_listener("framenavigated", _on_frame_nav)
+        except Exception:
+            pass
 
     parsed_ch = urlparse(channel_url)
     origin = f"{parsed_ch.scheme or 'https'}://{parsed_ch.netloc}" if parsed_ch.netloc else ""
