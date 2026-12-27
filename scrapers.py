@@ -192,6 +192,45 @@ def get_active_daddylive_domain() -> str:
     return "thedaddy.li"
 
 
+def _extract_daddylive_stream_sources(page, channel_url: str, stream_id: str) -> list[dict]:
+    """Intenta obtener las URLs de iframe/stream reales de un canal sin incluir watch.php."""
+    sources: list[dict] = []
+    seen_urls: set[str] = set()
+
+    def _add(label: str, raw_u: str) -> None:
+        clean_u = (raw_u or "").strip()
+        if not clean_u or clean_u in seen_urls:
+            return
+        parsed_u = urlparse(clean_u)
+        if parsed_u.scheme not in ("http", "https") or not parsed_u.netloc:
+            return
+        if "/watch.php" in (parsed_u.path or "").lower():
+            return
+        seen_urls.add(clean_u)
+        sources.append({"label": label, "url": clean_u})
+
+    try:
+        page.goto(channel_url, timeout=18000, wait_until="domcontentloaded")
+        page.wait_for_timeout(1200)
+        iframe_srcs = page.evaluate("""() => {
+            return Array.from(document.querySelectorAll('iframe[src]'))
+                .map(el => el.getAttribute('src') || '')
+                .filter(Boolean);
+        }""")
+        for idx, src in enumerate(iframe_srcs, start=1):
+            _add(f"Opción {idx}", urljoin(channel_url, src))
+    except Exception:
+        pass
+
+    parsed_ch = urlparse(channel_url)
+    origin = f"{parsed_ch.scheme or 'https'}://{parsed_ch.netloc}" if parsed_ch.netloc else ""
+    if origin and stream_id:
+        _add("Cast", f"{origin}/cast/stream-{stream_id}.php")
+        _add("Stream", f"{origin}/stream/stream-{stream_id}.php")
+
+    return sources
+
+
 def fetch_daddylive_24_7_channels(domain: str) -> list[dict]:
     """Obtiene los canales 24/7 de DaddyLive desde /24-7-channels.php."""
     clean_domain = (
@@ -259,14 +298,48 @@ def fetch_daddylive_24_7_channels(domain: str) -> list[dict]:
             continue
         seen_keys.add(key)
 
+        m_id = re.search(r"(?:[?&]id=|stream-)(\d+)", full_url)
+        stream_id = m_id.group(1) if m_id else ""
+
         channels.append({
             "id": f"ddl-{len(channels) + 1}",
+            "stream_id": stream_id,
             "name": name,
             "url": full_url,
+            "sources": [],
             "logo": "",
             "source": "daddylive",
             "badge": "DDL",
         })
+
+    resolve_limit = 0
+    try:
+        resolve_limit = max(0, int(os.getenv("DADDYLIVE_RESOLVE_SOURCES_LIMIT", "0")))
+    except ValueError:
+        resolve_limit = 0
+
+    if resolve_limit > 0 and channels:
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(
+                    headless=True,
+                    args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+                )
+                context = browser.new_context(
+                    user_agent=REQUEST_HEADERS["User-Agent"],
+                    timezone_id="Europe/Madrid",
+                )
+                page = context.new_page()
+                try:
+                    for ch in channels[:resolve_limit]:
+                        ch["sources"] = _extract_daddylive_stream_sources(
+                            page, ch["url"], ch.get("stream_id", "")
+                        )
+                finally:
+                    context.close()
+                    browser.close()
+        except Exception as e:
+            print(f"Aviso resolviendo sources de DaddyLive: {e}")
 
     print(f"   -> Canales DaddyLive 24/7 obtenidos: {len(channels)}")
     return channels
