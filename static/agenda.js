@@ -678,12 +678,13 @@ function extractDaddyLiveId(rawUrlOrId) {
     return null;
 }
 
-function isAllowedDaddyLiveUrl(rawUrl) {
+function isAllowedDaddyLiveUrl(rawUrl, extraAllowedHosts = null) {
     try {
         const u = new URL(String(rawUrl || '').trim());
         if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
         const host = u.hostname.toLowerCase();
         const activeHost = String(DADDYLIVE_ACTIVE_DOMAIN || '').toLowerCase().replace(/^www\./, '');
+        if (extraAllowedHosts && extraAllowedHosts.has(host)) return true;
         return DADDYLIVE_ALLOWED_HOSTS.has(host)
             || host.endsWith('.dlstreams.pk')
             || (activeHost && (host === activeHost || host === `www.${activeHost}`));
@@ -696,15 +697,36 @@ function buildDaddyLiveOptions(ch) {
     const rawUrl = String(ch?.url || ch?.player_url || '').trim();
     const options = [];
     const seen = new Set();
+    const extraHosts = new Set();
+
+    const isWatchUrl = (url) => {
+        try {
+            return new URL(url).pathname.toLowerCase().includes('/watch.php');
+        } catch (_) {
+            return /\/watch\.php\b/i.test(url);
+        }
+    };
+
+    if (Array.isArray(ch?.sources)) {
+        ch.sources.forEach(src => {
+            const candidate = typeof src === 'string' ? src : src?.url;
+            if (!candidate || isWatchUrl(candidate)) return;
+            try {
+                extraHosts.add(new URL(String(candidate).trim()).hostname.toLowerCase());
+            } catch (_) {}
+        });
+    }
 
     const addOpt = (label, url) => {
         const cleanUrl = String(url || '').trim();
-        if (!cleanUrl || seen.has(cleanUrl) || !isAllowedDaddyLiveUrl(cleanUrl)) return;
+        if (!cleanUrl || seen.has(cleanUrl)) return;
+        if (isWatchUrl(cleanUrl)) return;
+        if (!isAllowedDaddyLiveUrl(cleanUrl, extraHosts)) return;
         seen.add(cleanUrl);
         options.push({ label, url: cleanUrl });
     };
 
-    if (Array.isArray(ch?.sources)) {
+    if (Array.isArray(ch?.sources) && ch.sources.length > 0) {
         ch.sources.forEach((src, idx) => {
             if (typeof src === 'string') {
                 addOpt(`Opción ${idx + 1}`, src);
@@ -724,9 +746,9 @@ function buildDaddyLiveOptions(ch) {
 
     const streamId = ch?.stream_id || extractDaddyLiveId(rawUrl) || extractDaddyLiveId(ch?.id);
     if (streamId) {
-        addOpt('Embed (iframe)', `${origin}/cast/stream-${streamId}.php`);
-        addOpt('Watch', `${origin}/watch.php?id=${streamId}`);
-    } else if (rawUrl) {
+        addOpt('Cast', `${origin}/cast/stream-${streamId}.php`);
+        addOpt('Stream', `${origin}/stream/stream-${streamId}.php`);
+    } else if (rawUrl && !isWatchUrl(rawUrl)) {
         addOpt('Principal', rawUrl);
     }
 
