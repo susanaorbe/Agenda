@@ -8,7 +8,7 @@ from scrapers import (
 
 
 def main():
-    update_channels_json_from_api()
+    # update_channels_json_from_api()  # Comentado: CDN Live deshabilitado temporalmente
     daddylive_domain = get_active_daddylive_domain()
     daddylive_channels = fetch_daddylive_24_7_channels(daddylive_domain)
     agenda_events = fetch_and_parse_agenda()
