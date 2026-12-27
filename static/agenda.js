@@ -531,7 +531,6 @@ async function initApp() {
             stream_id: ch.stream_id || ch.id || '',
             name: String(ch.name || '').trim(),
             url: ch.url || '',
-            sources: Array.isArray(ch.sources) ? ch.sources : [],
             image: ch.logo || ch.image || '',
             source: 'daddylive',
             badge: 'DDL'
@@ -655,85 +654,29 @@ function extractDaddyLiveId(rawUrlOrId) {
     return null;
 }
 
-function isAllowedDaddyLiveUrl(rawUrl, extraAllowedHosts = null) {
-    try {
-        const u = new URL(String(rawUrl || '').trim());
-        if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-        const host = u.hostname.toLowerCase();
-        const activeHost = String(DADDYLIVE_ACTIVE_DOMAIN || '').toLowerCase().replace(/^www\./, '');
-        if (extraAllowedHosts && extraAllowedHosts.has(host)) return true;
-        return DADDYLIVE_ALLOWED_HOSTS.has(host)
-            || host.endsWith('.dlstreams.pk')
-            || (activeHost && (host === activeHost || host === `www.${activeHost}`));
-    } catch (_) {
-        return false;
-    }
-}
-
-function buildDaddyLiveOptions(ch) {
-    const rawUrl = String(ch?.url || ch?.player_url || '').trim();
-    const options = [];
-    const seen = new Set();
-
-    const isWatchUrl = (url) => {
-        try {
-            return new URL(url).pathname.toLowerCase().includes('/watch.php');
-        } catch (_) {
-            return /\/watch\.php\b/i.test(url);
-        }
-    };
-
-    const isSafeHttpUrl = (url) => {
-        try {
-            const u = new URL(String(url || '').trim());
-            return u.protocol === 'https:' || u.protocol === 'http:';
-        } catch (_) {
-            return false;
-        }
-    };
-
-    const addOpt = (label, url) => {
-        const cleanUrl = String(url || '').trim();
-        if (!cleanUrl || seen.has(cleanUrl)) return;
-        if (isWatchUrl(cleanUrl) || !isSafeHttpUrl(cleanUrl)) return;
-        seen.add(cleanUrl);
-        options.push({ label, url: cleanUrl });
-    };
-
-    if (Array.isArray(ch?.sources) && ch.sources.length > 0) {
-        ch.sources.forEach((src, idx) => {
-            if (typeof src === 'string') {
-                addOpt(`Player ${idx + 1}`, src);
-            } else if (src && src.url) {
-                addOpt(src.label || `Player ${idx + 1}`, src.url);
-            }
-        });
-    }
-
-    if (options.length === 0) {
-        let origin = 'https://dlstreams.pk';
-        try {
-            if (rawUrl) {
-                const u = new URL(rawUrl);
-                origin = `${u.protocol}//${u.host}`;
-            }
-        } catch (_) {}
-
-        const streamId = ch?.stream_id || extractDaddyLiveId(rawUrl) || extractDaddyLiveId(ch?.id);
-        if (streamId) {
-            addOpt('Cast', `${origin}/cast/stream-${streamId}.php`);
-            addOpt('Stream', `${origin}/stream/stream-${streamId}.php`);
-        } else if (rawUrl && !isWatchUrl(rawUrl)) {
-            addOpt('Principal', rawUrl);
-        }
-    }
-
-    return options;
-}
-
 function safeDaddyLiveUrl(ch) {
-    const opts = buildDaddyLiveOptions(ch);
-    return opts[0]?.url || null;
+    const rawUrl = String(ch?.url || ch?.player_url || '').trim();
+    let origin = 'https://dlstreams.pk';
+    try {
+        if (rawUrl) {
+            const u = new URL(rawUrl);
+            origin = `${u.protocol}//${u.host}`;
+        }
+    } catch (_) {}
+
+    const streamId = ch?.stream_id || extractDaddyLiveId(rawUrl) || extractDaddyLiveId(ch?.id);
+    if (streamId) {
+        return `${origin}/cast/stream-${streamId}.php`;
+    }
+
+    if (!rawUrl) return null;
+    try {
+        const u = new URL(rawUrl);
+        if ((u.protocol === 'https:' || u.protocol === 'http:') && !u.pathname.toLowerCase().includes('/watch.php')) {
+            return u.href;
+        }
+    } catch (_) {}
+    return null;
 }
 
 function safePlayerUrl(ch) {
@@ -821,49 +764,21 @@ function openOkRuModal(name, rawUrl) {
     syncFullscreenButtonLabel();
 }
 
-function renderPlayerSourceBar(options, activeIndex = 0) {
-    if (!Array.isArray(options) || options.length <= 1) return '';
-    const buttons = options.map((opt, idx) => {
-        const active = idx === activeIndex;
-        const safeLabel = String(opt.label || `Opción ${idx + 1}`)
-            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        return `<button type="button" data-player-opt="${idx}" style="padding:4px 10px;border-radius:6px;font-size:0.78rem;font-weight:700;cursor:pointer;border:1px solid ${active ? '#38bdf8' : 'var(--border-color)'};background:${active ? 'rgba(56,189,248,0.2)' : 'var(--card-bg)'};color:${active ? '#e0f2fe' : 'var(--text-main)'};">${safeLabel}</button>`;
-    }).join('');
-    return `<div id="player-sources-bar" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;background:rgba(15,23,42,0.92);border-bottom:1px solid var(--border-color);align-items:center;">${buttons}</div>`;
-}
-
-function openPlayerModal(name, url, options = null) {
+function openPlayerModal(name, url) {
     const titleEl = document.getElementById('player-title');
     const contentEl = document.getElementById('player-content');
     const dialog = document.getElementById('player-dialog');
     if (!titleEl || !contentEl || !dialog) return;
 
     titleEl.textContent = `Reproduciendo: ${name}`;
+    const cleanUrl = String(url || '').trim();
 
-    const normalizedOpts = Array.isArray(options) && options.length > 0
-        ? options.filter(o => o && o.url)
-        : (() => {
-            const validUrl = safePlayerUrl({ url });
-            return validUrl ? [{ label: 'Principal', url: validUrl }] : [];
-        })();
-
-    if (normalizedOpts.length === 0) {
+    if (!cleanUrl) {
         contentEl.innerHTML =
             `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">No hay URL válida para <strong>${name}</strong>.</div>`;
     } else {
-        const loadOption = (idx) => {
-            const chosen = normalizedOpts[idx] || normalizedOpts[0];
-            const barHtml = renderPlayerSourceBar(normalizedOpts, idx);
-            const iframeStyle = barHtml
-                ? 'width:100%; height:calc(100% - 41px); border:none; display:block;'
-                : 'width:100%; height:100%; border:none; display:block;';
-            contentEl.innerHTML =
-                `${barHtml}<iframe src="${chosen.url}" style="${iframeStyle}" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
-            contentEl.querySelectorAll('[data-player-opt]').forEach(btn => {
-                btn.addEventListener('click', () => loadOption(Number(btn.getAttribute('data-player-opt'))));
-            });
-        };
-        loadOption(0);
+        contentEl.innerHTML =
+            `<iframe src="${cleanUrl}" style="width:100%; height:100%; border:none; display:block;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
     }
 
     if (!dialog.open) dialog.showModal();
@@ -876,8 +791,8 @@ function openDaddyLivePlayerById(channelId) {
         openPlayerModal('Canal DaddyLive', '');
         return;
     }
-    const options = buildDaddyLiveOptions(ch);
-    openPlayerModal(ch.name || 'Canal DaddyLive', options[0]?.url || '', options);
+    const castUrl = safeDaddyLiveUrl(ch);
+    openPlayerModal(ch.name || 'Canal DaddyLive', castUrl || '');
 }
 
 function linkAgendaChannelsToCdn() {
