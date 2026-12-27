@@ -525,27 +525,6 @@ function rebuildCatalogIndex() {
 }
 
 async function initApp() {
-    // === BLOQUE CDN LIVE (comentado temporalmente; descomentar para volver a usar) ===
-    /*
-    try {
-        const response = await fetch('./channels.json');
-        const jsonResult = await response.json();
-
-        if (Array.isArray(jsonResult)) {
-            allCatalogChannels = jsonResult;
-        } else {
-            allCatalogChannels = jsonResult.channels || jsonResult.data?.channels || jsonResult.data || [];
-        }
-    } catch (e) {
-        allCatalogChannels = [];
-    }
-
-    if (!Array.isArray(allCatalogChannels) || allCatalogChannels.length === 0) {
-        allCatalogChannels = Array.isArray(EMBEDDED_CHANNELS) ? EMBEDDED_CHANNELS : [];
-    }
-    */
-    // === FIN BLOQUE CDN LIVE ===
-
     const ddlList = (typeof EMBEDDED_DADDYLIVE_CHANNELS !== 'undefined' && Array.isArray(EMBEDDED_DADDYLIVE_CHANNELS))
         ? EMBEDDED_DADDYLIVE_CHANNELS.map((ch, i) => ({
             id: ch.id || `ddl-${i + 1}`,
@@ -559,8 +538,6 @@ async function initApp() {
         })).filter(ch => ch.name)
         : [];
 
-    // Para combinar con CDN Live en el futuro, descomenta el bloque anterior y usa:
-    // allCatalogChannels = [...allCatalogChannels, ...ddlList];
     allCatalogChannels = [...ddlList];
 
     allCatalogChannels.sort((a, b) => {
@@ -697,7 +674,6 @@ function buildDaddyLiveOptions(ch) {
     const rawUrl = String(ch?.url || ch?.player_url || '').trim();
     const options = [];
     const seen = new Set();
-    const extraHosts = new Set();
 
     const isWatchUrl = (url) => {
         try {
@@ -707,21 +683,19 @@ function buildDaddyLiveOptions(ch) {
         }
     };
 
-    if (Array.isArray(ch?.sources)) {
-        ch.sources.forEach(src => {
-            const candidate = typeof src === 'string' ? src : src?.url;
-            if (!candidate || isWatchUrl(candidate)) return;
-            try {
-                extraHosts.add(new URL(String(candidate).trim()).hostname.toLowerCase());
-            } catch (_) {}
-        });
-    }
+    const isSafeHttpUrl = (url) => {
+        try {
+            const u = new URL(String(url || '').trim());
+            return u.protocol === 'https:' || u.protocol === 'http:';
+        } catch (_) {
+            return false;
+        }
+    };
 
     const addOpt = (label, url) => {
         const cleanUrl = String(url || '').trim();
         if (!cleanUrl || seen.has(cleanUrl)) return;
-        if (isWatchUrl(cleanUrl)) return;
-        if (!isAllowedDaddyLiveUrl(cleanUrl, extraHosts)) return;
+        if (isWatchUrl(cleanUrl) || !isSafeHttpUrl(cleanUrl)) return;
         seen.add(cleanUrl);
         options.push({ label, url: cleanUrl });
     };
@@ -729,27 +703,29 @@ function buildDaddyLiveOptions(ch) {
     if (Array.isArray(ch?.sources) && ch.sources.length > 0) {
         ch.sources.forEach((src, idx) => {
             if (typeof src === 'string') {
-                addOpt(`Opción ${idx + 1}`, src);
+                addOpt(`Player ${idx + 1}`, src);
             } else if (src && src.url) {
-                addOpt(src.label || `Opción ${idx + 1}`, src.url);
+                addOpt(src.label || `Player ${idx + 1}`, src.url);
             }
         });
     }
 
-    let origin = 'https://dlstreams.pk';
-    try {
-        if (rawUrl) {
-            const u = new URL(rawUrl);
-            origin = `${u.protocol}//${u.host}`;
-        }
-    } catch (_) {}
+    if (options.length === 0) {
+        let origin = 'https://dlstreams.pk';
+        try {
+            if (rawUrl) {
+                const u = new URL(rawUrl);
+                origin = `${u.protocol}//${u.host}`;
+            }
+        } catch (_) {}
 
-    const streamId = ch?.stream_id || extractDaddyLiveId(rawUrl) || extractDaddyLiveId(ch?.id);
-    if (streamId) {
-        addOpt('Cast', `${origin}/cast/stream-${streamId}.php`);
-        addOpt('Stream', `${origin}/stream/stream-${streamId}.php`);
-    } else if (rawUrl && !isWatchUrl(rawUrl)) {
-        addOpt('Principal', rawUrl);
+        const streamId = ch?.stream_id || extractDaddyLiveId(rawUrl) || extractDaddyLiveId(ch?.id);
+        if (streamId) {
+            addOpt('Cast', `${origin}/cast/stream-${streamId}.php`);
+            addOpt('Stream', `${origin}/stream/stream-${streamId}.php`);
+        } else if (rawUrl && !isWatchUrl(rawUrl)) {
+            addOpt('Principal', rawUrl);
+        }
     }
 
     return options;
