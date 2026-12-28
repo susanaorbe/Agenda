@@ -46,6 +46,7 @@ from config import (
     TENNIS_EVENT_RE,
     TIME_RE,
     TV_IDENTIFIERS_RE,
+    VOLLEYBALL_RE,
     WHEELCHAIR_TENNIS_RE,
     WOMEN_FOOTBALL_COMPETITIONS,
     WOMEN_RE,
@@ -412,7 +413,7 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
     is_explicit_volleyball = any(
         tok in padded_blob
         for tok in (" volleyball ", " volley ", " voleibol ")
-    )
+    ) or bool(VOLLEYBALL_RE.search(padded_blob))
 
     if is_explicit_volleyball and not is_explicit_basketball:
         return ("", "", "", False, False, "", "")
@@ -621,32 +622,37 @@ def is_event_allowed_by_futbolenlatv_rules(
         lines.append(raw_comp)
 
     blob = normalize_search_text(f"{raw_comp} {raw_ev} {' '.join(lines)}")
+    padded_blob = f" {blob} "
 
     sport_up = str(sport_label or "").strip().upper()
     if sport_up and sport_up not in {"FÚTBOL", "FUTBOL", "FOOTBALL", "BALONCESTO", "BASKETBALL", "TENIS", "TENNIS", "MOTOR", "DEPORTES DE MOTOR"}:
         return (False, False, "", "", "", "", "")
 
-    if WHEELCHAIR_TENNIS_RE.search(f" {blob} "):
+    if VOLLEYBALL_RE.search(padded_blob) and not any(
+        b in padded_blob for b in (" acb ", " nba ", " euroliga ", " euroleague ", " liga endesa ")
+    ):
         return (False, False, "", "", "", "", "")
-    if _is_non_football_premier_event(f" {blob} "):
+    if WHEELCHAIR_TENNIS_RE.search(padded_blob):
+        return (False, False, "", "", "", "", "")
+    if _is_non_football_premier_event(padded_blob):
         return (False, False, "", "", "", "", "")
     if re.search(r"\bchallenger\b", blob) and sport_up in {"FÚTBOL", "FUTBOL", "FOOTBALL", ""}:
         return (False, False, "", "", "", "", "")
-    if any(ex in f" {blob} " for ex in (" leb oro ", " liga espanola de baloncesto oro ", " primera feb ")):
+    if any(ex in padded_blob for ex in (" leb oro ", " liga espanola de baloncesto oro ", " primera feb ")):
         return (False, False, "", "", "", "", "")
     if sport_up in {"BALONCESTO", "BASKETBALL", ""} and (
-        " copa del rey " in f" {blob} " or " copa acb " in f" {blob} "
+        " copa del rey " in padded_blob or " copa acb " in padded_blob
     ):
         return (False, False, "", "", "", "", "")
     is_spain_basket_rule = (
         sport_up in {"BALONCESTO", "BASKETBALL", ""}
-        and bool(SPAIN_SELECTION_RE.search(f" {blob} "))
+        and bool(SPAIN_SELECTION_RE.search(padded_blob))
         and any(k in blob for k in ("baloncesto", "basketball", "fiba", "copa mundial", "world cup", "eurobasket"))
     )
-    if FIBA_RE.search(f" {blob} ") and not is_spain_basket_rule:
+    if FIBA_RE.search(padded_blob) and not is_spain_basket_rule:
         return (False, False, "", "", "", "", "")
     if sport_up in {"BALONCESTO", "BASKETBALL"} and (
-        "femenin" in blob or "women" in blob or " (f) " in f" {blob} " or " (w) " in f" {blob} "
+        "femenin" in blob or "women" in blob or " (f) " in padded_blob or " (w) " in padded_blob
     ):
         return (False, False, "", "", "", "", "")
 

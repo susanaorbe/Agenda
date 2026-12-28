@@ -245,6 +245,12 @@ WHEELCHAIR_TENNIS_RE = rx(
     r" campeonato de espana de tenis en silla ",
 )
 
+VOLLEYBALL_RE = rx(
+    r" volleyball ", r" volley ", r" voleibol ", r" superliga de voleibol ",
+    r" cv guaguas ", r" cv manacor ", r" cv teruel ", r" unicaja costa de almeria ",
+    r" c\.?\s*v\.?\s+[a-z0-9]+"
+)
+
 EXCLUDED_SPORTS_RE = rx(
     r" hockey ", r" patines ", r" nfl ", r" cowboys ", r" packers ",
     r" balonmano ", r" asobal ", r" handball ", r" waterpolo ", r" rugby ", r" rutby ", r" rucby ", r" rubgy ",
@@ -299,7 +305,7 @@ LALIGA_RE = rx(
 BASKET_ALLOWED_COMPETITIONS_RE = rx(
     r" liga endesa ", r" acb ", r" euroliga ", r" euroleague ", r" euro league ",
     r" liga asociacion de clubs de baloncesto ", r" liga asociacion de clubs ",
-    r" copa acb ", r" supercopa endesa ", r" supercopa de espana ",
+    r" copa acb ", r" supercopa endesa ",
     r"(?<![a-z0-9])(?<!g )(?<!nba )nba(?![a-z0-9])(?!\s*(?:g\s*league|gleague|summer\s*league|2k|draft))",
     r"\bnational\s+basketball\s+association\b(?!\s+(?:g\s*league|gleague|summer\s*league|development\s*league))"
 )
