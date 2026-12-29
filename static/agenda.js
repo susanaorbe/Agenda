@@ -11,6 +11,8 @@ const DADDYLIVE_ALLOWED_HOSTS = new Set([
     'www.dlstreams.pk'
 ]);
 
+let playerFallbackTimer = null;
+
 async function sha256Hex(text) {
     const data = new TextEncoder().encode(text);
     const hashBuffer = await crypto.subtle.digest("SHA-256", data);
@@ -745,6 +747,42 @@ async function togglePlayerFullscreen() {
 
 document.addEventListener('fullscreenchange', syncFullscreenButtonLabel);
 
+function clearPlayerFallbackTimer() {
+    if (playerFallbackTimer !== null) {
+        clearTimeout(playerFallbackTimer);
+        playerFallbackTimer = null;
+    }
+}
+
+function configureExternalFallback(externalUrl) {
+    const link = document.getElementById('player-external-link');
+    const notice = document.getElementById('player-fallback-notice');
+    clearPlayerFallbackTimer();
+    if (notice) notice.style.display = 'none';
+
+    const cleanExternal = String(externalUrl || '').trim();
+    if (!link) return;
+
+    if (!cleanExternal) {
+        link.removeAttribute('href');
+        link.style.display = 'none';
+        return;
+    }
+
+    link.href = cleanExternal;
+    link.style.display = 'inline-flex';
+    link.onclick = (e) => {
+        if (isMobileOrFireTv()) {
+            e.preventDefault();
+            window.location.assign(cleanExternal);
+        }
+    };
+
+    playerFallbackTimer = setTimeout(() => {
+        if (notice) notice.style.display = 'flex';
+    }, 6500);
+}
+
 function openOkRuModal(name, rawUrl) {
     const titleEl = document.getElementById('player-title');
     const contentEl = document.getElementById('player-content');
@@ -753,18 +791,20 @@ function openOkRuModal(name, rawUrl) {
 
     titleEl.textContent = `Reproduciendo: ${name}`;
     const validUrl = safeOkRuEmbedUrl(rawUrl);
+    configureExternalFallback(validUrl || rawUrl || '');
+
     if (!validUrl) {
         contentEl.innerHTML =
             `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">URL de OK.ru no válida para <strong>${name}</strong>.</div>`;
     } else {
         contentEl.innerHTML =
-            `<iframe src="${validUrl}" style="width:100%; height:100%; border:none;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+            `<iframe src="${validUrl}" style="width:100%; height:100%; border:none;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
     }
     if (!dialog.open) dialog.showModal();
     syncFullscreenButtonLabel();
 }
 
-function openPlayerModal(name, url) {
+function openPlayerModal(name, url, externalUrl = '') {
     const titleEl = document.getElementById('player-title');
     const contentEl = document.getElementById('player-content');
     const dialog = document.getElementById('player-dialog');
@@ -772,13 +812,14 @@ function openPlayerModal(name, url) {
 
     titleEl.textContent = `Reproduciendo: ${name}`;
     const cleanUrl = String(url || '').trim();
+    configureExternalFallback(externalUrl || cleanUrl);
 
     if (!cleanUrl) {
         contentEl.innerHTML =
             `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">No hay URL válida para <strong>${name}</strong>.</div>`;
     } else {
         contentEl.innerHTML =
-            `<iframe src="${cleanUrl}" style="width:100%; height:100%; border:none; display:block;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+            `<iframe src="${cleanUrl}" style="width:100%; height:100%; border:none; display:block;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
     }
 
     if (!dialog.open) dialog.showModal();
@@ -788,11 +829,12 @@ function openPlayerModal(name, url) {
 function openDaddyLivePlayerById(channelId) {
     const ch = catalogChannelMap.get(String(channelId));
     if (!ch) {
-        openPlayerModal('Canal DaddyLive', '');
+        openPlayerModal('Canal DaddyLive', '', '');
         return;
     }
     const castUrl = safeDaddyLiveUrl(ch);
-    openPlayerModal(ch.name || 'Canal DaddyLive', castUrl || '');
+    const fallbackUrl = String(ch.url || castUrl || '').trim();
+    openPlayerModal(ch.name || 'Canal DaddyLive', castUrl || '', fallbackUrl);
 }
 
 function linkAgendaChannelsToCdn() {
@@ -813,7 +855,7 @@ function linkAgendaChannelsToCdn() {
                 return;
             }
             const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
-            openPlayerModal(displayLabel, playerUrl || '');
+            openPlayerModal(displayLabel, playerUrl || '', catalogCh?.url || '');
         };
     });
 
@@ -861,7 +903,7 @@ function renderChannelsGrid(channels) {
         const actionHtml = playable
             ? (isDdl
                 ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedId}')">▶ Ver</a>`
-                : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}')">▶ Ver</a>`)
+                : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}', '${url}')">▶ Ver</a>`)
             : '<span style="font-size:0.7rem; color:var(--text-muted)">No disponible</span>';
 
         return `
@@ -928,6 +970,9 @@ function filterChannels() {
 
 function closePlayerModal() {
     const dialog = document.getElementById('player-dialog');
+    clearPlayerFallbackTimer();
+    const notice = document.getElementById('player-fallback-notice');
+    if (notice) notice.style.display = 'none';
     if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
         document.exitFullscreen().catch(() => {});
     }
