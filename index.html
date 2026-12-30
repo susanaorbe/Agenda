@@ -230,7 +230,7 @@ body.auth-locked .app-shell {
         </div>
         <div class="last-update">
             <span>Hora actual: <strong id="liveClock">--:--:--</strong></span>
-            <span>Última actualización: <strong>30/12/2026 - 20:31</strong></span>
+            <span>Última actualización: <strong>30/12/2026 - 20:49</strong></span>
         </div>
     </header>
 
@@ -609,17 +609,72 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
     ['dazn 1', 'DAZN 1 Spain ID: 445'],
     ['dazn 2', 'DAZN 2 Spain ID: 446'],
     ['dazn 3', 'DAZN 3 Spain ID: 447'],
-    ['dazn 4', 'DAZN 4 Spain ID: 448']
+    ['dazn 4', 'DAZN 4 Spain ID: 448'],
+    ['dazn baloncesto', 'DAZN Baloncesto ID: 166'],
+    ['dazn baloncesto 2', 'DAZN Baloncesto 2 ID: 167'],
+    ['dazn baloncesto 3', 'DAZN Baloncesto 3 ID: 168'],
+    ['m+ baloncesto', 'M+ Baloncesto ID: 25'],
+    ['m+ baloncesto 2', 'M+ Baloncesto 2 ID: 18'],
+    ['m+ baloncesto 3', 'M+ Baloncesto 3 ID: 28'],
+    ['m+ baloncesto 4', 'M+ Baloncesto 4 ID: 26'],
+    ['m+ baloncesto 5', 'M+ Baloncesto 5 ID: 27']
 ]);
 
 const UNMAPPED_EVENT_CHANNEL_KEYS = new Set([
-    'm+ baloncesto',
     'dazn',
-    'dazn baloncesto',
-    'dazn baloncesto 2',
     'dazn app gratis',
     'fctv33'
 ]);
+
+const EXPLICIT_STREAM_ID_EQUIVALENCES = [
+    { key: 'dazn baloncesto', name: 'DAZN Baloncesto', streamId: '166' },
+    { key: 'dazn baloncesto 2', name: 'DAZN Baloncesto 2', streamId: '167' },
+    { key: 'dazn baloncesto 3', name: 'DAZN Baloncesto 3', streamId: '168' },
+    { key: 'm+ baloncesto', name: 'M+ Baloncesto', streamId: '25' },
+    { key: 'm+ baloncesto 2', name: 'M+ Baloncesto 2', streamId: '18' },
+    { key: 'm+ baloncesto 3', name: 'M+ Baloncesto 3', streamId: '28' },
+    { key: 'm+ baloncesto 4', name: 'M+ Baloncesto 4', streamId: '26' },
+    { key: 'm+ baloncesto 5', name: 'M+ Baloncesto 5', streamId: '27' }
+];
+
+function getExplicitStreamEquivalence(rawName) {
+    const key = cleanStr(
+        String(rawName || '')
+            .replace(/\[\s*\]/g, '')
+            .replace(/\b(?:id\s*:?\s*\d+|\(\s*id\s*:?\s*\d+\s*\))/gi, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+    );
+    if (!key) return null;
+    return EXPLICIT_STREAM_ID_EQUIVALENCES.find(eq => eq.key === key) || null;
+}
+
+function resolveDaddyLiveBaseOrigin() {
+    const raw = String(typeof DADDYLIVE_ACTIVE_DOMAIN !== 'undefined' ? DADDYLIVE_ACTIVE_DOMAIN : '').trim();
+    if (!raw || raw.startsWith('{')) return 'https://dlstreams.pk';
+    const host = raw.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').trim();
+    return host ? `https://${host}` : 'https://dlstreams.pk';
+}
+
+function ensureEquivalentDaddyLiveChannels() {
+    const baseOrigin = resolveDaddyLiveBaseOrigin();
+    for (const eq of EXPLICIT_STREAM_ID_EQUIVALENCES) {
+        const exists = allCatalogChannels.some(ch =>
+            cleanStr(ch.name) === eq.key || String(ch.stream_id || '') === eq.streamId
+        );
+        if (!exists) {
+            allCatalogChannels.push({
+                id: `ddl-eq-${eq.streamId}`,
+                stream_id: eq.streamId,
+                name: eq.name,
+                url: `${baseOrigin}/cast/stream-${eq.streamId}.php`,
+                source: 'daddylive',
+                badge: 'DDL'
+            });
+        }
+    }
+}
+
 
 function normalizeCatalogLookupKey(name) {
     return cleanStr(
@@ -936,6 +991,7 @@ async function initApp() {
         : [];
 
     allCatalogChannels = [...ddlList];
+    ensureEquivalentDaddyLiveChannels();
 
     allCatalogChannels.sort((a, b) => {
         const nameA = (a.name || '').trim();
@@ -1251,6 +1307,15 @@ function linkAgendaChannelsToCdn() {
             e.preventDefault();
             if (catalogCh?.source === 'daddylive') {
                 openDaddyLivePlayerById(catalogCh.id);
+                return;
+            }
+            const eq = getExplicitStreamEquivalence(rawName) || getExplicitStreamEquivalence(mappedName);
+            if (eq) {
+                const eqUrl = safeDaddyLiveUrl({
+                    stream_id: eq.streamId,
+                    url: `${resolveDaddyLiveBaseOrigin()}/cast/stream-${eq.streamId}.php`
+                });
+                openPlayerModal(catalogCh?.name || eq.name, eqUrl || '', eqUrl || '');
                 return;
             }
             const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
