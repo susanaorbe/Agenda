@@ -129,7 +129,7 @@ function getCurrentTimeSlotFilter() {
 }
 
 let currentActiveView = 'futbolenlatv';
-let currentLetterFilter = 'FAVORITOS';
+let currentLetterFilter = 'EVENTOS';
 let allCatalogChannels = [];
 let catalogChannelMap = new Map();
 let channelEventsIndex = new Map();
@@ -261,31 +261,6 @@ function resolveExplicitChannelEquivalence(rawName) {
     );
     if (!key || UNMAPPED_EVENT_CHANNEL_KEYS.has(key)) return null;
     return EVENT_TO_CHANNEL_EQUIVALENCES.get(key) || null;
-}
-
-function getFavoriteChannels() {
-    try {
-        const stored = localStorage.getItem('favorite_channels');
-        return stored ? JSON.parse(stored) : [];
-    } catch {
-        return [];
-    }
-}
-
-function toggleChannelFavorite(channelName) {
-    let favs = getFavoriteChannels();
-    const idx = favs.indexOf(channelName);
-    if (idx > -1) {
-        favs.splice(idx, 1);
-    } else {
-        favs.push(channelName);
-    }
-    try {
-        localStorage.setItem('favorite_channels', JSON.stringify(favs));
-    } catch (e) {
-        console.error("Error guardando favoritos en localStorage:", e);
-    }
-    filterChannels();
 }
 
 function updateLiveClock() {
@@ -551,9 +526,9 @@ function switchView(viewName) {
         if (btnChannels) btnChannels.classList.add('active');
         channelsContainer.style.display = 'block';
         channelsControls.style.display = 'block';
-        currentLetterFilter = 'FAVORITOS';
+        currentLetterFilter = 'EVENTOS';
         document.querySelectorAll('#channels-controls .letter-btn[data-mode]').forEach(btn => {
-            btn.classList.toggle('active', (btn.getAttribute('data-mode') || btn.textContent.trim()) === 'FAVORITOS');
+            btn.classList.toggle('active', (btn.getAttribute('data-mode') || btn.textContent.trim()) === 'EVENTOS');
         });
         loadChannelsCatalog();
     }
@@ -1012,21 +987,15 @@ function renderChannelsGrid(channels) {
         return;
     }
 
-    const favs = getFavoriteChannels();
-
     grid.innerHTML = channels.map(ch => {
         const isDdl = ch.source === 'daddylive';
         const url = isDdl ? safeDaddyLiveUrl(ch) : safePlayerUrl(ch);
         const playable = Boolean(url);
-        const isFav = favs.includes(ch.name);
         const chId = String(ch.id || '');
         const isExpanded = expandedChannelIds.has(chId);
         const eventsHtmlList = getEventsHtmlForCatalogChannel(ch.name);
         const eventsCount = eventsHtmlList.length;
 
-        const img = ch.image
-            ? `<img src="${ch.image}" class="channel-logo" alt="" loading="lazy" onerror="this.style.display='none'">`
-            : `<div class="channel-logo"></div>`;
         const escapedName = ch.name.replace(/'/g, "\\'");
         const escapedId = chId.replace(/'/g, "\\'");
         const badgeHtml = isDdl
@@ -1054,12 +1023,10 @@ function renderChannelsGrid(channels) {
         return `
             <div class="channel-card" style="flex-wrap:wrap;">
                 <div class="channel-info">
-                    ${img}
                     <div class="channel-name" title="${ch.name}">${ch.name}${badgeHtml}</div>
                 </div>
                 <div class="channel-actions">
                     ${eventsToggleHtml}
-                    <button class="channel-fav-btn ${isFav ? 'is-fav' : ''}" onclick="toggleChannelFavorite('${escapedName}')" title="${isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}">⭐</button>
                     ${actionHtml}
                 </div>
                 ${eventsDrawerHtml}
@@ -1083,7 +1050,6 @@ function filterChannels() {
     }
 
     const query = (document.getElementById('channelSearch')?.value || '').toLowerCase();
-    const favs = getFavoriteChannels();
 
     const filtered = allCatalogChannels.filter(ch => {
         const name = (ch.name || '').trim();
@@ -1092,8 +1058,8 @@ function filterChannels() {
         const matchesQuery = lowerName.includes(query);
 
         let matchesLetter = true;
-        if (currentLetterFilter === 'FAVORITOS') {
-            matchesLetter = favs.includes(name);
+        if (currentLetterFilter === 'EVENTOS') {
+            matchesLetter = getEventsHtmlForCatalogChannel(name).length > 0;
         } else if (currentLetterFilter !== 'Todos') {
             const firstChar = name.charAt(0).toUpperCase();
             if (currentLetterFilter === '#') {
