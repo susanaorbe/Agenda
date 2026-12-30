@@ -417,6 +417,8 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
 
     if is_explicit_volleyball and not is_explicit_basketball:
         return ("", "", "", False, False, "", "")
+    if re.search(r"\b(?:serie\s*a2|a2\s+basket|pallacanestro)\b", padded_blob):
+        return ("", "", "", False, False, "", "")
 
     if FIBA_RE.search(padded_blob) and not is_spain_basket:
         return ("", "", "", False, False, "", "")
@@ -627,6 +629,8 @@ def is_event_allowed_by_futbolenlatv_rules(
     sport_up = str(sport_label or "").strip().upper()
     if sport_up and sport_up not in {"FÚTBOL", "FUTBOL", "FOOTBALL", "BALONCESTO", "BASKETBALL", "TENIS", "TENNIS", "MOTOR", "DEPORTES DE MOTOR"}:
         return (False, False, "", "", "", "", "")
+    if re.search(r"\b(?:serie\s*a2|a2\s+basket|pallacanestro)\b", padded_blob):
+        return (False, False, "", "", "", "", "")
 
     if VOLLEYBALL_RE.search(padded_blob) and not any(
         b in padded_blob for b in (" acb ", " nba ", " euroliga ", " euroleague ", " liga endesa ")
@@ -685,6 +689,8 @@ def is_event_allowed_by_futbolenlatv_rules(
         blob, raw_comp, "", lines or [raw_ev]
     )
     if not sport:
+        return (False, False, "", "", "", "", "")
+    if sport_up in {"BALONCESTO", "BASKETBALL"} and sport.upper() != "BALONCESTO":
         return (False, False, "", "", "", "", "")
 
     comp_label = normalize_competition_label(competition or raw_comp)

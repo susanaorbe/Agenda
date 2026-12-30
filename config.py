@@ -269,6 +269,7 @@ EXCLUDED_COMPETITIONS_RE = rx(
     r" tenis en silla(?: de ruedas)? ", r" wheelchair(?:\s+tennis)? ",
     r" 2\.?\s*bundesliga ", r" bundesliga\s*2(?:\s|$) ", r" 2nd\s*bundesliga ", r" zweite\s*bundesliga ", r" austrian\s*bundesliga ", r" austria\s*bundesliga ", r" serie a femminile ",
     r" laliga hypermotion ", r" segunda division ", r" hypermotion ",
+    r" serie\s*a2 ", r" a2\s+basket ", r" pallacanestro ",
     r" brasil\s*[-–—]?\s*serie\s+a ",
     r" argentina ", r" torneo clausura ", r" torneo apertura ",
     r" liga profesional ", r" primera division argentina ",
@@ -372,7 +373,7 @@ PREMIER_RE = rx(
     r"(?<!\w\s)premier league(?!\s+(?:cup|2|ii|u21|u18|women|femenina|international))",
     r"(?<!\w\s)premier(?!\s+(?:division|league|cup|12|padel))"
 )
-SERIE_A_RE = rx(r"(?<!ligapro )(?<!brazilian )(?<!brasil )(?<!femminile )serie a(?!\s+(?:ligapro|brazilian|brasil|femminile))")
+SERIE_A_RE = rx(r"(?<!ligapro )(?<!brazilian )(?<!brasil )(?<!femminile )serie a(?!\s*(?:2|a2|ligapro|brazilian|brasil|femminile|basket|baloncesto|pallacanestro))")
 BUNDESLIGA_RE = rx(r" bundesliga ", r" alemania - bundesliga ")
 BUNDESLIGA_2_RE = rx(
     r"2\.?\s*bundesliga",
