@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Agenda Deportiva</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js" defer></script>
     <style>
 :root { --bg-color: #0f172a; --card-bg: #1e293b; --border-color: #334155; --text-main: #f8fafc; --text-muted: #94a3b8; --accent-blue: #3b82f6; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -231,7 +230,7 @@ body.auth-locked .app-shell {
         </div>
         <div class="last-update">
             <span>Hora actual: <strong id="liveClock">--:--:--</strong></span>
-            <span>Última actualización: <strong>30/12/2026 - 09:41</strong></span>
+            <span>Última actualización: <strong>30/12/2026 - 12:33</strong></span>
         </div>
     </header>
 
@@ -284,6 +283,17 @@ body.auth-locked .app-shell {
     </div>
 
     <div id="channels-controls" style="display: none; margin-bottom: 10px;">
+        <div id="okru-buttons-bar" style="display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 8px;">
+            <button type="button" class="letter-btn" onclick="openOkRuModal('Los problemas crecen', 'https://ok.ru/video/c8967461')">▶ Los problemas crecen</button>
+            <button type="button" class="letter-btn" onclick="openOkRuModal('Aniversario Infernal', 'https://ok.ru/videoembed/4195683142181?nochat=1')">▶ 4x15 - Aniversario Infernal</button>
+            <button type="button" class="letter-btn" onclick="openOkRuModal('Un Hijo con Suerte', 'https://ok.ru/videoembed/4195683207717?nochat=1')">▶ 4x16- Un Hijo con Suerte</button>
+            <button type="button" class="letter-btn" onclick="openOkRuModal('A Doble Banda', 'https://ok.ru/videoembed/4195683404325?nochat=1')">▶ 4x17 - A Doble Banda</button>
+            <button type="button" class="letter-btn" onclick="openOkRuModal('El Entrevistador', 'https://ok.ru/videoembed/4195683666469?nochat=1')">▶ 4x18 - El Entrevistador</button>
+            <button type="button" class="letter-btn" onclick="openOkRuModal('Programa noventa, quién lo iba a decir', 'https://ok.ru/videoembed/4195683994149?nochat=1')">▶ 4x19 - Programa noventa, quién lo iba a decir</button>
+            <button type="button" class="letter-btn" onclick="openOkRuModal('Segunda Oportunidad', 'https://ok.ru/videoembed/4195684125221?nochat=1')">▶ 4x20- Segunda Oportunidad</button>
+            <button type="button" class="letter-btn" onclick="openOkRuModal('Vacaciones en el Mar1', 'https://ok.ru/videoembed/4195689695781?nochat=1')">▶ 4x21 - Vacaciones en el Mar1</button>
+            <button type="button" class="letter-btn" onclick="openOkRuModal('Vacaciones en el Mar2', 'https://ok.ru/videoembed/4195689761317?nochat=1')">▶ 4x22 - Vacaciones en el Mar2</button>
+        </div>
         <div class="search-wrapper" style="position: relative; margin-bottom: 8px;">
             <input type="text" id="channelSearch" placeholder="Buscar canal..." oninput="toggleClearBtn('channelSearch', 'clearChannelSearch'); filterChannels()" style="width: 100%; padding: 10px 36px 10px 14px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-main); font-size: 0.9rem;">
             <button type="button" id="clearChannelSearch" onclick="clearSearchInput('channelSearch', 'clearChannelSearch', filterChannels)" title="Borrar búsqueda" style="display: none; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); font-size: 1rem; font-weight: 700; cursor: pointer; padding: 2px 6px; line-height: 1;">✕</button>
@@ -320,20 +330,6 @@ body.auth-locked .app-shell {
             <button class="letter-btn" data-mode="Y" onclick="filterChannelsByLetter('Y')">Y</button>
             <button class="letter-btn" data-mode="Z" onclick="filterChannelsByLetter('Z')">Z</button>
         </div>
-        <div id="okru-buttons-bar" style="display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px;">
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Los problemas crecen', 'https://ok.ru/video/c8967461')">▶ Los problemas crecen</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('4x12 - La Mamá del Año', 'https://ok.ru/videoembed/4195682486821?nochat=1')">▶ 4x12 - La Mamá del Año</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Semper Fidelis', 'https://ok.ru/videoembed/4195682683429?nochat=1')">▶ 4x13 - Semper Fidelis</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Pies de Barro', 'https://ok.ru/videoembed/4195682945573?nochat=1')">▶ 4x14 - Pies de Barro</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Aniversario Infernal', 'https://ok.ru/videoembed/4195683142181?nochat=1')">▶ 4x15 - Aniversario Infernal</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Un Hijo con Suerte', 'https://ok.ru/videoembed/4195683207717?nochat=1')">▶ 4x16- Un Hijo con Suerte</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('A Doble Banda', 'https://ok.ru/videoembed/4195683404325?nochat=1')">▶ 4x17 - A Doble Banda</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('El Entrevistador', 'https://ok.ru/videoembed/4195683666469?nochat=1')">▶ 4x18 - El Entrevistador</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Programa noventa, quién lo iba a decir', 'https://ok.ru/videoembed/4195683994149?nochat=1')">▶ 4x19 - Programa noventa, quién lo iba a decir</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Segunda Oportunidad', 'https://ok.ru/videoembed/4195684125221?nochat=1')">▶ 4x20- Segunda Oportunidad</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Vacaciones en el Mar1', 'https://ok.ru/videoembed/4195689695781?nochat=1')">▶ 4x21 - Vacaciones en el Mar1</button>
-            <button type="button" class="letter-btn" onclick="openOkRuModal('Vacaciones en el Mar2', 'https://ok.ru/videoembed/4195689761317?nochat=1')">▶ 4x22 - Vacaciones en el Mar2</button>
-        </div>
     </div>
     </div>
 
@@ -360,7 +356,7 @@ body.auth-locked .app-shell {
         </div>
     </div>
     <div id="player-fallback-notice" style="display: none; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: rgba(251,191,36,0.12); border-bottom: 1px solid rgba(251,191,36,0.3); color: #fde68a; font-size: 0.82rem;">
-        <span id="player-fallback-text">El reproductor embebido ha fallado o está bloqueado; puedes usar <strong>Abrir fuera</strong>.</span>
+        <span>Si el reproductor embebido está bloqueado o cubierto por anuncios, prueba con <strong>Abrir fuera</strong>.</span>
     </div>
     <div class="player-body" id="player-content"></div>
 </dialog>
@@ -394,7 +390,6 @@ const DADDYLIVE_ALLOWED_HOSTS = new Set([
     'www.dlstreams.pk'
 ]);
 
-let activeHlsInstance = null;
 let playerFallbackTimer = null;
 
 async function sha256Hex(text) {
@@ -917,7 +912,6 @@ async function initApp() {
             stream_id: ch.stream_id || ch.id || '',
             name: String(ch.name || '').trim(),
             url: ch.url || '',
-            hls_url: ch.hls_url || ch.m3u8_url || '',
             image: ch.logo || ch.image || '',
             source: 'daddylive',
             badge: 'DDL'
@@ -1081,19 +1075,6 @@ function safePlayerUrl(ch) {
     }
 }
 
-function safeHlsUrl(rawUrl) {
-    const trimmed = String(rawUrl || '').trim();
-    if (!trimmed) return null;
-    try {
-        const u = new URL(trimmed);
-        if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
-        if (!/\.m3u8(?:$|\?)/i.test(u.pathname + u.search)) return null;
-        return u.href;
-    } catch (_) {
-        return null;
-    }
-}
-
 function safeOkRuEmbedUrl(rawUrl) {
     const trimmed = String(rawUrl || '').trim();
     if (!trimmed) return null;
@@ -1111,54 +1092,6 @@ function safeOkRuEmbedUrl(rawUrl) {
     } catch (_) {
         return null;
     }
-}
-
-function destroyActiveHls() {
-    if (activeHlsInstance) {
-        try {
-            activeHlsInstance.destroy();
-        } catch (_) {}
-        activeHlsInstance = null;
-    }
-}
-
-function clearPlayerFallbackTimer() {
-    if (playerFallbackTimer !== null) {
-        clearTimeout(playerFallbackTimer);
-        playerFallbackTimer = null;
-    }
-}
-
-function showFallbackNotice(message = "") {
-    const notice = document.getElementById('player-fallback-notice');
-    const textEl = document.getElementById('player-fallback-text');
-    if (textEl && message) textEl.textContent = message;
-    if (notice) notice.style.display = 'flex';
-}
-
-function configureExternalFallback(externalUrl) {
-    const link = document.getElementById('player-external-link');
-    const notice = document.getElementById('player-fallback-notice');
-    clearPlayerFallbackTimer();
-    if (notice) notice.style.display = 'none';
-
-    const cleanExternal = String(externalUrl || '').trim();
-    if (!link) return;
-
-    if (!cleanExternal) {
-        link.removeAttribute('href');
-        link.style.display = 'none';
-        return;
-    }
-
-    link.href = cleanExternal;
-    link.style.display = 'inline-flex';
-    link.onclick = (e) => {
-        if (isMobileOrFireTv()) {
-            e.preventDefault();
-            window.location.assign(cleanExternal);
-        }
-    };
 }
 
 function syncFullscreenButtonLabel() {
@@ -1193,139 +1126,80 @@ async function togglePlayerFullscreen() {
 
 document.addEventListener('fullscreenchange', syncFullscreenButtonLabel);
 
-function renderIframeFallback(name, url) {
-    destroyActiveHls();
-    const contentEl = document.getElementById('player-content');
-    if (!contentEl) return;
+function clearPlayerFallbackTimer() {
+    if (playerFallbackTimer !== null) {
+        clearTimeout(playerFallbackTimer);
+        playerFallbackTimer = null;
+    }
+}
 
-    const cleanUrl = String(url || '').trim();
-    if (!cleanUrl) {
-        contentEl.innerHTML =
-            `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">No hay URL válida para <strong>${name}</strong>.</div>`;
+function configureExternalFallback(externalUrl) {
+    const link = document.getElementById('player-external-link');
+    const notice = document.getElementById('player-fallback-notice');
+    clearPlayerFallbackTimer();
+    if (notice) notice.style.display = 'none';
+
+    const cleanExternal = String(externalUrl || '').trim();
+    if (!link) return;
+
+    if (!cleanExternal) {
+        link.removeAttribute('href');
+        link.style.display = 'none';
         return;
     }
 
-    contentEl.innerHTML =
-        `<iframe src="${cleanUrl}" style="width:100%; height:100%; border:none; display:block;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+    link.href = cleanExternal;
+    link.style.display = 'inline-flex';
+    link.onclick = (e) => {
+        if (isMobileOrFireTv()) {
+            e.preventDefault();
+            window.location.assign(cleanExternal);
+        }
+    };
+
+    playerFallbackTimer = setTimeout(() => {
+        if (notice) notice.style.display = 'flex';
+    }, 6500);
 }
 
-function openHlsPlayer(name, rawHlsUrl, fallbackIframeUrl = '') {
+function openOkRuModal(name, rawUrl) {
     const titleEl = document.getElementById('player-title');
     const contentEl = document.getElementById('player-content');
     const dialog = document.getElementById('player-dialog');
     if (!titleEl || !contentEl || !dialog) return;
 
-    destroyActiveHls();
-    clearPlayerFallbackTimer();
-
-    const hlsUrl = safeHlsUrl(rawHlsUrl);
-    const cleanFallback = String(fallbackIframeUrl || '').trim();
-
-    titleEl.textContent = `Reproduciendo: ${name}`;
-    configureExternalFallback(hlsUrl || cleanFallback);
-
-    if (!hlsUrl) {
-        renderIframeFallback(name, cleanFallback);
-        if (!dialog.open) dialog.showModal();
-        syncFullscreenButtonLabel();
-        return;
-    }
-
-    contentEl.innerHTML =
-        `<video id="hls-video" controls autoplay playsinline style="width:100%; height:100%; background:#000; display:block;"></video>`;
-    const video = document.getElementById('hls-video');
-    if (!video) {
-        renderIframeFallback(name, cleanFallback);
-        if (!dialog.open) dialog.showModal();
-        syncFullscreenButtonLabel();
-        return;
-    }
-
-    let settled = false;
-    const triggerFallback = (reason) => {
-        if (settled) return;
-        settled = true;
-        clearPlayerFallbackTimer();
-        if (cleanFallback) {
-            showFallbackNotice(`${reason} Se ha cargado el reproductor alternativo.`);
-            renderIframeFallback(name, cleanFallback);
-        } else {
-            destroyActiveHls();
-            showFallbackNotice(`${reason} No hay reproductor alternativo disponible.`);
-            contentEl.innerHTML =
-                `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">No se pudo reproducir el flujo HLS de <strong>${name}</strong>.</div>`;
-        }
-    };
-
-    video.addEventListener('playing', () => {
-        settled = true;
-        clearPlayerFallbackTimer();
-    }, { once: true });
-
-    playerFallbackTimer = setTimeout(() => {
-        if (video.readyState < 2) {
-            triggerFallback('El flujo HLS tardó demasiado en responder (posible CORS o token caducado).');
-        }
-    }, 8000);
-
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        video.src = hlsUrl;
-        video.addEventListener('error', () => triggerFallback('Error nativo HLS.'), { once: true });
-        video.play().catch(() => {});
-    } else if (window.Hls && window.Hls.isSupported()) {
-        const hls = new window.Hls({
-            enableWorker: true,
-            lowLatencyMode: true
-        });
-        activeHlsInstance = hls;
-        hls.on(window.Hls.Events.ERROR, (_event, data) => {
-            if (data && data.fatal) {
-                triggerFallback(`Error HLS (${data.details || data.type || 'fatal'}).`);
-            }
-        });
-        hls.loadSource(hlsUrl);
-        hls.attachMedia(video);
-        hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-            video.play().catch(() => {});
-        });
-    } else {
-        triggerFallback('Este navegador no soporta HLS de forma nativa ni mediante hls.js.');
-    }
-
-    if (!dialog.open) dialog.showModal();
-    syncFullscreenButtonLabel();
-}
-
-function openOkRuModal(name, rawUrl) {
-    const titleEl = document.getElementById('player-title');
-    const dialog = document.getElementById('player-dialog');
-    if (!titleEl || !dialog) return;
-
-    destroyActiveHls();
     titleEl.textContent = `Reproduciendo: ${name}`;
     const validUrl = safeOkRuEmbedUrl(rawUrl);
     configureExternalFallback(validUrl || rawUrl || '');
-    renderIframeFallback(name, validUrl || '');
+
+    if (!validUrl) {
+        contentEl.innerHTML =
+            `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">URL de OK.ru no válida para <strong>${name}</strong>.</div>`;
+    } else {
+        contentEl.innerHTML =
+            `<iframe src="${validUrl}" style="width:100%; height:100%; border:none;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+    }
     if (!dialog.open) dialog.showModal();
     syncFullscreenButtonLabel();
 }
 
-function openPlayerModal(name, url, externalUrl = '', hlsUrl = '') {
-    const cleanHls = safeHlsUrl(hlsUrl);
-    if (cleanHls) {
-        openHlsPlayer(name, cleanHls, url || externalUrl || '');
-        return;
-    }
-
+function openPlayerModal(name, url, externalUrl = '') {
     const titleEl = document.getElementById('player-title');
+    const contentEl = document.getElementById('player-content');
     const dialog = document.getElementById('player-dialog');
-    if (!titleEl || !dialog) return;
+    if (!titleEl || !contentEl || !dialog) return;
 
-    destroyActiveHls();
     titleEl.textContent = `Reproduciendo: ${name}`;
     const cleanUrl = String(url || '').trim();
     configureExternalFallback(externalUrl || cleanUrl);
-    renderIframeFallback(name, cleanUrl);
+
+    if (!cleanUrl) {
+        contentEl.innerHTML =
+            `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">No hay URL válida para <strong>${name}</strong>.</div>`;
+    } else {
+        contentEl.innerHTML =
+            `<iframe src="${cleanUrl}" style="width:100%; height:100%; border:none; display:block;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+    }
 
     if (!dialog.open) dialog.showModal();
     syncFullscreenButtonLabel();
@@ -1334,12 +1208,12 @@ function openPlayerModal(name, url, externalUrl = '', hlsUrl = '') {
 function openDaddyLivePlayerById(channelId) {
     const ch = catalogChannelMap.get(String(channelId));
     if (!ch) {
-        openPlayerModal('Canal DaddyLive', '', '', '');
+        openPlayerModal('Canal DaddyLive', '', '');
         return;
     }
     const castUrl = safeDaddyLiveUrl(ch);
     const fallbackUrl = String(ch.url || castUrl || '').trim();
-    openPlayerModal(ch.name || 'Canal DaddyLive', castUrl || '', fallbackUrl, ch.hls_url || '');
+    openPlayerModal(ch.name || 'Canal DaddyLive', castUrl || '', fallbackUrl);
 }
 
 function linkAgendaChannelsToCdn() {
@@ -1360,7 +1234,7 @@ function linkAgendaChannelsToCdn() {
                 return;
             }
             const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
-            openPlayerModal(displayLabel, playerUrl || '', catalogCh?.url || '', catalogCh?.hls_url || '');
+            openPlayerModal(displayLabel, playerUrl || '', catalogCh?.url || '');
         };
     });
 
@@ -1394,8 +1268,7 @@ function renderChannelsGrid(channels) {
     grid.innerHTML = channels.map(ch => {
         const isDdl = ch.source === 'daddylive';
         const url = isDdl ? safeDaddyLiveUrl(ch) : safePlayerUrl(ch);
-        const hlsUrl = safeHlsUrl(ch.hls_url);
-        const playable = Boolean(url || hlsUrl);
+        const playable = Boolean(url);
         const isFav = favs.includes(ch.name);
         const img = ch.image
             ? `<img src="${ch.image}" class="channel-logo" alt="" loading="lazy" onerror="this.style.display='none'">`
@@ -1409,7 +1282,7 @@ function renderChannelsGrid(channels) {
         const actionHtml = playable
             ? (isDdl
                 ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedId}')">▶ Ver</a>`
-                : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url || ''}', '${url || ''}', '${hlsUrl || ''}')">▶ Ver</a>`)
+                : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}', '${url}')">▶ Ver</a>`)
             : '<span style="font-size:0.7rem; color:var(--text-muted)">No disponible</span>';
 
         return `
@@ -1477,7 +1350,6 @@ function filterChannels() {
 function closePlayerModal() {
     const dialog = document.getElementById('player-dialog');
     clearPlayerFallbackTimer();
-    destroyActiveHls();
     const notice = document.getElementById('player-fallback-notice');
     if (notice) notice.style.display = 'none';
     if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
