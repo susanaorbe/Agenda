@@ -1061,11 +1061,13 @@ function renderChannelsGrid(channels) {
         const eventsHtmlList = getEventsHtmlForCatalogChannel(ch.name);
         const eventsCount = eventsHtmlList.length;
 
-        const escapedName = ch.name.replace(/'/g, "\\'");
+        const displayName = String(ch.name || '')
+            .replace(/\s*\(\s*id\s*:?\s*\d+\s*\)/gi, '')
+            .replace(/\s*id\s*:?\s*\d+\b/gi, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        const escapedName = displayName.replace(/'/g, "\\'");
         const escapedId = chId.replace(/'/g, "\\'");
-        const badgeHtml = isDdl
-            ? `<span style="font-size:0.65rem;font-weight:700;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);padding:1px 5px;border-radius:4px;margin-left:6px;">DDL</span>`
-            : '';
 
         const actionHtml = playable
             ? (isDdl
@@ -1088,7 +1090,7 @@ function renderChannelsGrid(channels) {
         return `
             <div class="channel-card" style="flex-wrap:wrap;">
                 <div class="channel-info">
-                    <div class="channel-name" title="${ch.name}">${ch.name}${badgeHtml}</div>
+                    <div class="channel-name" title="${displayName}">${displayName}</div>
                 </div>
                 <div class="channel-actions">
                     ${eventsToggleHtml}
