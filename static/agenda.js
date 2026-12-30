@@ -223,6 +223,35 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['yes', 'YES Network US']
 ]);
 
+const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
+    ['m+ vamos', '#Vamos Spain ID: 521'],
+    ['movistar plus+', 'Movistar Supercopa de España (ID 437)'],
+    ['m+ liga de campeones', 'Movistar Liga de Campeones ID: 435'],
+    ['dazn 1', 'DAZN 1 Spain ID: 445'],
+    ['dazn 2', 'DAZN 2 Spain ID: 446'],
+    ['dazn 3', 'DAZN 3 Spain ID: 447']
+]);
+
+const UNMAPPED_EVENT_CHANNEL_KEYS = new Set([
+    'm+ baloncesto',
+    'dazn',
+    'dazn baloncesto',
+    'dazn baloncesto 2',
+    'dazn app gratis',
+    'fctv33'
+]);
+
+function resolveExplicitChannelEquivalence(rawName) {
+    const key = cleanStr(
+        String(rawName || '')
+            .replace(/\[\s*\]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+    );
+    if (!key || UNMAPPED_EVENT_CHANNEL_KEYS.has(key)) return null;
+    return EVENT_TO_CHANNEL_EQUIVALENCES.get(key) || null;
+}
+
 function getFavoriteChannels() {
     try {
         const stored = localStorage.getItem('favorite_channels');
@@ -891,14 +920,14 @@ function extractEventChannelsForIndex(card) {
             .replace(/^▶\s*/, '')
             .replace(/\s*🔗\s*$/, '')
             .trim();
-        if (!raw || cleanStr(raw) === 'fctv33') return;
+        const mappedName = resolveExplicitChannelEquivalence(raw);
+        if (!mappedName) return;
 
-        const countryHint = String(
-            el.getAttribute('data-ch-country') || extractCountryCodeFromLabel(raw) || ''
-        ).trim();
-        const catalogCh = findCatalogChannel(raw, countryHint);
-        const display = (catalogCh?.name || resolveMappedFavoriteName(raw, countryHint) || raw).trim();
-        const key = normalizeChannelName(display) || cleanStr(display);
+        const catalogCh = Array.isArray(allCatalogChannels)
+            ? allCatalogChannels.find(ch => cleanStr(ch.name) === cleanStr(mappedName))
+            : null;
+        const display = (catalogCh?.name || mappedName).trim();
+        const key = cleanStr(display);
         if (key && !seen.has(key)) {
             seen.add(key);
             names.push(display);
@@ -925,8 +954,9 @@ function rebuildChannelEventsIndex() {
         });
 
         const channels = extractEventChannelsForIndex(card);
+        if (!channels.length) continue;
         for (const chName of channels) {
-            const key = normalizeChannelName(chName) || cleanStr(chName);
+            const key = cleanStr(chName);
             if (!key) continue;
             if (!channelEventsIndex.has(key)) {
                 channelEventsIndex.set(key, []);
@@ -937,30 +967,9 @@ function rebuildChannelEventsIndex() {
 }
 
 function getEventsHtmlForCatalogChannel(channelName) {
-    const targetNorm = normalizeChannelName(channelName);
-    const targetClean = cleanStr(channelName);
-    if (!targetNorm && !targetClean) return [];
-
-    if (targetNorm && channelEventsIndex.has(targetNorm)) {
-        return channelEventsIndex.get(targetNorm);
-    }
-
-    const matches = [];
-    const seenHtml = new Set();
-    for (const [key, htmlList] of channelEventsIndex.entries()) {
-        const hit =
-            (targetNorm && key === targetNorm) ||
-            (targetNorm.length >= 4 && key.length >= 4 && (key.includes(targetNorm) || targetNorm.includes(key)));
-        if (hit) {
-            for (const h of htmlList) {
-                if (!seenHtml.has(h)) {
-                    seenHtml.add(h);
-                    matches.push(h);
-                }
-            }
-        }
-    }
-    return matches;
+    const targetKey = cleanStr(channelName);
+    if (!targetKey) return [];
+    return channelEventsIndex.get(targetKey) || [];
 }
 
 function toggleChannelEvents(channelId) {
