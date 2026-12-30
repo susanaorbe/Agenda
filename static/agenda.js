@@ -139,8 +139,8 @@ let fixedFavoritesCount = null;
 
 function isMobileOrFireTv() {
     const ua = navigator.userAgent || '';
-    const isFireTv = /(?:aft|fire\s*tv|silk)/i.test(ua);
-    const isMobile = /(?:android|iphone|ipad|ipod|mobile|webos|blackberry|opera mini)/i.test(ua)
+    const isFireTv = / (?:aft|fire\s*tv|silk) /i.test(ua);
+    const isMobile = / (?:android|iphone|ipad|ipod|mobile|webos|blackberry|opera mini) /i.test(ua)
         || (navigator.maxTouchPoints > 0 && window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
     return isFireTv || isMobile;
 }
@@ -229,7 +229,8 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
     ['m+ liga de campeones', 'Movistar Liga de Campeones ID: 435'],
     ['dazn 1', 'DAZN 1 Spain ID: 445'],
     ['dazn 2', 'DAZN 2 Spain ID: 446'],
-    ['dazn 3', 'DAZN 3 Spain ID: 447']
+    ['dazn 3', 'DAZN 3 Spain ID: 447'],
+    ['dazn 4', 'DAZN 4 Spain ID: 448']
 ]);
 
 const UNMAPPED_EVENT_CHANNEL_KEYS = new Set([
@@ -240,6 +241,16 @@ const UNMAPPED_EVENT_CHANNEL_KEYS = new Set([
     'dazn app gratis',
     'fctv33'
 ]);
+
+function normalizeCatalogLookupKey(name) {
+    return cleanStr(
+        String(name || '')
+            .replace(/\b(?:id\s*:?\s*\d+|\(\s*id\s*:?\s*\d+\s*\))/gi, ' ')
+            .replace(/[()+]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+    );
+}
 
 function resolveExplicitChannelEquivalence(rawName) {
     const key = cleanStr(
@@ -596,9 +607,9 @@ async function loadChannelsCatalog() {
 
 function normalizeChannelName(name) {
     return String(name || '').toLowerCase()
-        .normalize('NFD').replace(/[̀-ͯ]/g, '')
-        .replace(/(?:id\s*:?\s*\d+|spain|espana|england|deutschland|portugal|france|italia)/g, ' ')
-        .replace(/(hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de)/g, ' ')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/ (?:id\s*:?\s*\d+|spain|espana|england|deutschland|portugal|france|italia) /g, ' ')
+        .replace(/ (hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de) /g, ' ')
         .replace(/[^a-z0-9]/g, '')
         .trim();
 }
@@ -606,17 +617,17 @@ function normalizeChannelName(name) {
 function extractCountryCodeFromLabel(label) {
     const norm = cleanStr(label);
     if (!norm) return '';
-    if (/(?:estados unidos|ee\.?\s*uu\.?|usa|u\.s\.)/.test(norm)) return 'US';
-    if (/(?:reino unido|uk|u\.k\.)/.test(norm)) return 'UK';
-    if (/(?:portugal|pt)/.test(norm)) return 'PT';
-    if (/(?:espana|españa|es)/.test(norm)) return 'ES';
-    if (/(?:alemania|deutschland|de)/.test(norm)) return 'DE';
-    if (/(?:francia|fr)/.test(norm)) return 'FR';
-    if (/(?:italia|it)/.test(norm)) return 'IT';
-    if (/(?:bulgaria|bg)/.test(norm)) return 'BG';
-    if (/(?:chipre|cy)/.test(norm)) return 'CY';
-    if (/(?:dinamarca|dk)/.test(norm)) return 'DK';
-    if (/(?:suecia|se)/.test(norm)) return 'SE';
+    if (/ (?:estados unidos|ee\.?\s*uu\.?|usa|u\.s\.) /.test(norm)) return 'US';
+    if (/ (?:reino unido|uk|u\.k\.) /.test(norm)) return 'UK';
+    if (/ (?:portugal|pt) /.test(norm)) return 'PT';
+    if (/ (?:espana|españa|es) /.test(norm)) return 'ES';
+    if (/ (?:alemania|deutschland|de) /.test(norm)) return 'DE';
+    if (/ (?:francia|fr) /.test(norm)) return 'FR';
+    if (/ (?:italia|it) /.test(norm)) return 'IT';
+    if (/ (?:bulgaria|bg) /.test(norm)) return 'BG';
+    if (/ (?:chipre|cy) /.test(norm)) return 'CY';
+    if (/ (?:dinamarca|dk) /.test(norm)) return 'DK';
+    if (/ (?:suecia|se) /.test(norm)) return 'SE';
     return '';
 }
 
@@ -923,11 +934,15 @@ function extractEventChannelsForIndex(card) {
         const mappedName = resolveExplicitChannelEquivalence(raw);
         if (!mappedName) return;
 
+        const mappedLookup = normalizeCatalogLookupKey(mappedName);
         const catalogCh = Array.isArray(allCatalogChannels)
-            ? allCatalogChannels.find(ch => cleanStr(ch.name) === cleanStr(mappedName))
+            ? (
+                allCatalogChannels.find(ch => cleanStr(ch.name) === cleanStr(mappedName)) ||
+                allCatalogChannels.find(ch => normalizeCatalogLookupKey(ch.name) === mappedLookup)
+            )
             : null;
         const display = (catalogCh?.name || mappedName).trim();
-        const key = cleanStr(display);
+        const key = normalizeCatalogLookupKey(display) || cleanStr(display);
         if (key && !seen.has(key)) {
             seen.add(key);
             names.push(display);
@@ -956,20 +971,22 @@ function rebuildChannelEventsIndex() {
         const channels = extractEventChannelsForIndex(card);
         if (!channels.length) continue;
         for (const chName of channels) {
-            const key = cleanStr(chName);
+            const key = normalizeCatalogLookupKey(chName) || cleanStr(chName);
             if (!key) continue;
             if (!channelEventsIndex.has(key)) {
                 channelEventsIndex.set(key, []);
             }
-            channelEventsIndex.get(key).push(clone.outerHTML);
+            if (!channelEventsIndex.get(key).includes(clone.outerHTML)) {
+                channelEventsIndex.get(key).push(clone.outerHTML);
+            }
         }
     }
 }
 
 function getEventsHtmlForCatalogChannel(channelName) {
-    const targetKey = cleanStr(channelName);
+    const targetKey = normalizeCatalogLookupKey(channelName) || cleanStr(channelName);
     if (!targetKey) return [];
-    return channelEventsIndex.get(targetKey) || [];
+    return channelEventsIndex.get(targetKey) || channelEventsIndex.get(cleanStr(channelName)) || [];
 }
 
 function toggleChannelEvents(channelId) {
@@ -1010,8 +1027,8 @@ function renderChannelsGrid(channels) {
         const img = ch.image
             ? `<img src="${ch.image}" class="channel-logo" alt="" loading="lazy" onerror="this.style.display='none'">`
             : `<div class="channel-logo"></div>`;
-        const escapedName = ch.name.replace(/'/g, "\'");
-        const escapedId = chId.replace(/'/g, "\'");
+        const escapedName = ch.name.replace(/'/g, "\\'");
+        const escapedId = chId.replace(/'/g, "\\'");
         const badgeHtml = isDdl
             ? `<span style="font-size:0.65rem;font-weight:700;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);padding:1px 5px;border-radius:4px;margin-left:6px;">DDL</span>`
             : '';
