@@ -132,7 +132,6 @@ let currentActiveView = 'futbolenlatv';
 let currentLetterFilter = 'FAVORITOS';
 let allCatalogChannels = [];
 let catalogChannelMap = new Map();
-let selectedChannelName = '';
 let hasPerformedInitialScroll = false;
 let fixedFavoritesCount = null;
 
@@ -232,7 +231,6 @@ function getFavoriteChannels() {
 }
 
 function toggleChannelFavorite(channelName) {
-    selectedChannelName = channelName;
     let favs = getFavoriteChannels();
     const idx = favs.indexOf(channelName);
     if (idx > -1) {
@@ -566,7 +564,8 @@ async function loadChannelsCatalog() {
 function normalizeChannelName(name) {
     return String(name || '').toLowerCase()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/\b(hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de)\b/g, '')
+        .replace(/\b(?:id\s*:?\s*\d+|spain|espana|england|deutschland|portugal|france|italia)\b/g, ' ')
+        .replace(/\b(hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de)\b/g, ' ')
         .replace(/[^a-z0-9]/g, '')
         .trim();
 }
@@ -834,11 +833,9 @@ function openDaddyLivePlayerById(channelId) {
         openPlayerModal('Canal DaddyLive', '', '');
         return;
     }
-    selectedChannelName = ch.name || '';
     const castUrl = safeDaddyLiveUrl(ch);
     const fallbackUrl = String(ch.url || castUrl || '').trim();
     openPlayerModal(ch.name || 'Canal DaddyLive', castUrl || '', fallbackUrl);
-    renderChannelEventsBar();
 }
 
 function linkAgendaChannelsToCdn() {
@@ -879,7 +876,7 @@ function isEventInPlay(dateIso, timestamp, nowMs = Date.now()) {
     return Number.isFinite(timestamp) && timestamp <= nowMs && (nowMs - timestamp) <= TWO_HOURS_MS;
 }
 
-function extractEventChannelsForBar(card) {
+function extractEventChannelsForGrouping(card) {
     if (!card) return [];
     const names = [];
     const seen = new Set();
@@ -897,9 +894,9 @@ function extractEventChannelsForBar(card) {
         ).trim();
         const catalogCh = findCatalogChannel(raw, countryHint);
         const display = (catalogCh?.name || resolveMappedFavoriteName(raw, countryHint) || raw).trim();
-        const normKey = normalizeChannelName(display) || cleanStr(display);
-        if (normKey && !seen.has(normKey)) {
-            seen.add(normKey);
+        const key = normalizeChannelName(display) || cleanStr(display);
+        if (key && !seen.has(key)) {
+            seen.add(key);
             names.push(display);
         }
     });
@@ -907,131 +904,103 @@ function extractEventChannelsForBar(card) {
     return names;
 }
 
-function getEventsForChannel(channelName) {
-    const targetNorm = normalizeChannelName(channelName);
-    const targetClean = cleanStr(channelName);
-    if (!targetNorm && !targetClean) return [];
+function buildChannelEventsGroups(filteredCatalogChannels, query) {
+    const groups = new Map();
 
-    const cards = Array.from(document.querySelectorAll('#futbolenlatvTable .stg-event-card'))
+    const eventCards = Array.from(document.querySelectorAll('#futbolenlatvTable .stg-event-card'))
         .filter(card => card.id !== 'dynamicEmptyState')
         .filter(card => cleanStr(card.getAttribute('data-source') || '') !== 'fctv33');
 
-    return cards.filter(card => {
-        const cardChannels = extractEventChannelsForBar(card);
-        return cardChannels.some(ch => {
-            const chNorm = normalizeChannelName(ch);
-            const chClean = cleanStr(ch);
-            return (
-                (targetNorm && (chNorm === targetNorm || chNorm.includes(targetNorm) || targetNorm.includes(chNorm))) ||
-                (targetClean && chClean === targetClean)
+    for (const card of eventCards) {
+        const channels = extractEventChannelsForGrouping(card);
+        for (const chName of channels) {
+            const key = normalizeChannelName(chName) || cleanStr(chName);
+            if (!key) continue;
+            if (!groups.has(key)) {
+                groups.set(key, { name: chName, cards: [] });
+            }
+            groups.get(key).cards.push(card);
+        }
+    }
+
+    const allowedKeys = new Set(
+        (filteredCatalogChannels || []).map(ch => normalizeChannelName(ch.name) || cleanStr(ch.name))
+    );
+    const hasCatalogFilter = currentLetterFilter !== 'Todos' || Boolean(query);
+
+    let result = Array.from(groups.values());
+
+    if (hasCatalogFilter) {
+        result = result.filter(g => {
+            const gKey = normalizeChannelName(g.name) || cleanStr(g.name);
+            const matchesCatalog = allowedKeys.has(gKey) || Array.from(allowedKeys).some(k =>
+                k.length >= 4 && gKey.length >= 4 && (gKey.includes(k) || k.includes(gKey))
             );
+            const matchesQuery = !query || cleanStr(g.name).includes(query);
+            return matchesCatalog || matchesQuery;
         });
-    });
-}
-
-function renderChannelEventsBar(activeChannels = []) {
-    const bar = document.getElementById('channelEventsBar');
-    if (!bar) return;
-
-    const query = (document.getElementById('channelSearch')?.value || '').trim();
-    const matchedSelected = selectedChannelName
-        ? activeChannels.find(ch => cleanStr(ch.name) === cleanStr(selectedChannelName))
-        : null;
-    const channelName = matchedSelected?.name || activeChannels[0]?.name || query;
-
-    if (!channelName) {
-        bar.innerHTML = '';
-        bar.style.display = 'none';
-        updateStickyHeadingOffset();
-        return;
     }
 
-    const matchingCards = getEventsForChannel(channelName);
-    if (matchingCards.length === 0) {
-        bar.innerHTML = '';
-        bar.style.display = 'none';
-        updateStickyHeadingOffset();
-        return;
-    }
-
-    bar.style.display = 'flex';
-    bar.innerHTML = matchingCards.map(card => {
-        const clone = card.cloneNode(true);
-        clone.removeAttribute('id');
-        clone.style.display = '';
-        clone.querySelectorAll('a.channel-action').forEach(a => {
-            if (/fctv33/i.test(a.textContent || '') || /fctv/i.test(a.getAttribute('href') || '')) {
-                a.remove();
-            }
-        });
-        return clone.outerHTML;
-    }).join('');
-
-    bar.querySelectorAll('.stg-cdn-channel').forEach(btn => {
-        const rawName = String(btn.getAttribute('data-ch-name') || '').replace(/\[\s*\]/g, '').replace(/\s+/g, ' ').trim();
-        const countryHint = String(
-            btn.getAttribute('data-ch-country') || extractCountryCodeFromLabel(rawName) || ''
-        ).trim();
-        const mappedName = resolveMappedFavoriteName(rawName, countryHint);
-        const catalogCh = findCatalogChannel(rawName, countryHint);
-        const displayLabel = catalogCh?.name || mappedName || rawName;
-        btn.textContent = '▶ ' + displayLabel;
-        btn.onclick = (e) => {
-            e.preventDefault();
-            if (catalogCh?.source === 'daddylive') {
-                openDaddyLivePlayerById(catalogCh.id);
-                return;
-            }
-            const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
-            openPlayerModal(displayLabel, playerUrl || '', catalogCh?.url || '');
-        };
-    });
-
-    updateStickyHeadingOffset();
+    result.sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'accent', numeric: true }));
+    return result;
 }
 
 function renderChannelsGrid(channels) {
     const grid = document.getElementById('channelsGrid');
     if (!grid) return;
 
-    if (channels.length === 0) {
-        grid.innerHTML = '<div class="empty-state">😴 No hay canales disponibles.</div>';
+    const query = cleanStr(document.getElementById('channelSearch')?.value || '');
+    const groups = buildChannelEventsGroups(channels, query);
+
+    if (groups.length === 0) {
+        grid.innerHTML = '<div class="empty-state">😴 No hay eventos por canal que coincidan con la selección.</div>';
         return;
     }
 
-    const favs = getFavoriteChannels();
+    grid.style.display = 'flex';
+    grid.style.flexDirection = 'column';
+    grid.style.gap = '14px';
 
-    grid.innerHTML = channels.map(ch => {
-        const isDdl = ch.source === 'daddylive';
-        const url = isDdl ? safeDaddyLiveUrl(ch) : safePlayerUrl(ch);
-        const playable = Boolean(url);
-        const isFav = favs.includes(ch.name);
-        const img = ch.image
-            ? `<img src="${ch.image}" class="channel-logo" alt="" loading="lazy" onerror="this.style.display='none'">`
-            : `<div class="channel-logo"></div>`;
-        const escapedName = ch.name.replace(/'/g, "\\'");
-        const escapedId = String(ch.id || '').replace(/'/g, "\\'");
-        const badgeHtml = isDdl
-            ? `<span style="font-size:0.65rem;font-weight:700;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);padding:1px 5px;border-radius:4px;margin-left:6px;">DDL</span>`
-            : '';
+    grid.innerHTML = groups.map(group => {
+        const safeGroupName = group.name
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        const catalogCh = findCatalogChannel(group.name);
+        let actionHtml = '';
+        if (catalogCh) {
+            const escapedId = String(catalogCh.id || '').replace(/'/g, "\\'");
+            const escapedName = String(catalogCh.name || group.name).replace(/'/g, "\\'");
+            const url = catalogCh.source === 'daddylive'
+                ? safeDaddyLiveUrl(catalogCh)
+                : safePlayerUrl(catalogCh);
+            if (catalogCh.source === 'daddylive' && url) {
+                actionHtml = `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedId}')">▶ Ver</a>`;
+            } else if (url) {
+                actionHtml = `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}', '${url}')">▶ Ver</a>`;
+            }
+        }
 
-        const actionHtml = playable
-            ? (isDdl
-                ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedId}')">▶ Ver</a>`
-                : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}', '${url}')">▶ Ver</a>`)
-            : '<span style="font-size:0.7rem; color:var(--text-muted)">No disponible</span>';
+        const cardsHtml = group.cards.map(card => {
+            const clone = card.cloneNode(true);
+            clone.removeAttribute('id');
+            clone.style.display = '';
+            clone.querySelectorAll('a.channel-action').forEach(a => {
+                if (/fctv33/i.test(a.textContent || '') || /fctv/i.test(a.getAttribute('href') || '')) {
+                    a.remove();
+                }
+            });
+            return clone.outerHTML;
+        }).join('');
 
         return `
-            <div class="channel-card">
-                <div class="channel-info">
-                    ${img}
-                    <div class="channel-name" title="${ch.name}">${ch.name}${badgeHtml}</div>
-                </div>
-                <div class="channel-actions">
-                    <button class="channel-fav-btn ${isFav ? 'is-fav' : ''}" onclick="toggleChannelFavorite('${escapedName}')" title="${isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}">⭐</button>
+            <section class="channel-events-group">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;padding:0 2px;">
+                    <h3 style="margin:0;font-size:0.95rem;color:#38bdf8;">${safeGroupName}</h3>
                     ${actionHtml}
                 </div>
-            </div>
+                <div class="events-stack">${cardsHtml}</div>
+            </section>
         `;
     }).join('');
 }
@@ -1047,7 +1016,7 @@ function filterChannelsByLetter(mode) {
 function filterChannels() {
     const grid = document.getElementById('channelsGrid');
     if (grid) {
-        grid.style.display = 'grid';
+        grid.style.display = 'flex';
     }
 
     const query = (document.getElementById('channelSearch')?.value || '').toLowerCase();
@@ -1081,7 +1050,6 @@ function filterChannels() {
     });
 
     renderChannelsGrid(filtered);
-    renderChannelEventsBar(filtered);
 }
 
 function closePlayerModal() {
