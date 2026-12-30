@@ -132,6 +132,7 @@ let currentActiveView = 'futbolenlatv';
 let currentLetterFilter = 'FAVORITOS';
 let allCatalogChannels = [];
 let catalogChannelMap = new Map();
+let selectedChannelName = '';
 let hasPerformedInitialScroll = false;
 let fixedFavoritesCount = null;
 
@@ -231,6 +232,7 @@ function getFavoriteChannels() {
 }
 
 function toggleChannelFavorite(channelName) {
+    selectedChannelName = channelName;
     let favs = getFavoriteChannels();
     const idx = favs.indexOf(channelName);
     if (idx > -1) {
@@ -832,9 +834,11 @@ function openDaddyLivePlayerById(channelId) {
         openPlayerModal('Canal DaddyLive', '', '');
         return;
     }
+    selectedChannelName = ch.name || '';
     const castUrl = safeDaddyLiveUrl(ch);
     const fallbackUrl = String(ch.url || castUrl || '').trim();
     openPlayerModal(ch.name || 'Canal DaddyLive', castUrl || '', fallbackUrl);
+    renderChannelEventsBar();
 }
 
 function linkAgendaChannelsToCdn() {
@@ -873,6 +877,117 @@ function isEventInPlay(dateIso, timestamp, nowMs = Date.now()) {
     const TWO_HOURS_MS = 2 * 3600 * 1000;
     if (dateIso !== TODAY_DATE_STR) return false;
     return Number.isFinite(timestamp) && timestamp <= nowMs && (nowMs - timestamp) <= TWO_HOURS_MS;
+}
+
+function extractEventChannelsForBar(card) {
+    if (!card) return [];
+    const names = [];
+    const seen = new Set();
+
+    card.querySelectorAll('.stg-channels-row .tv-badge, .stg-channels-row .stg-cdn-channel').forEach(el => {
+        if (el.classList.contains('channel-action')) return;
+        const raw = String(el.getAttribute('data-ch-name') || el.textContent || '')
+            .replace(/^▶\s*/, '')
+            .replace(/\s*🔗\s*$/, '')
+            .trim();
+        if (!raw || cleanStr(raw) === 'fctv33') return;
+
+        const countryHint = String(
+            el.getAttribute('data-ch-country') || extractCountryCodeFromLabel(raw) || ''
+        ).trim();
+        const catalogCh = findCatalogChannel(raw, countryHint);
+        const display = (catalogCh?.name || resolveMappedFavoriteName(raw, countryHint) || raw).trim();
+        const normKey = normalizeChannelName(display) || cleanStr(display);
+        if (normKey && !seen.has(normKey)) {
+            seen.add(normKey);
+            names.push(display);
+        }
+    });
+
+    return names;
+}
+
+function getEventsForChannel(channelName) {
+    const targetNorm = normalizeChannelName(channelName);
+    const targetClean = cleanStr(channelName);
+    if (!targetNorm && !targetClean) return [];
+
+    const cards = Array.from(document.querySelectorAll('#futbolenlatvTable .stg-event-card'))
+        .filter(card => card.id !== 'dynamicEmptyState')
+        .filter(card => cleanStr(card.getAttribute('data-source') || '') !== 'fctv33');
+
+    return cards.filter(card => {
+        const cardChannels = extractEventChannelsForBar(card);
+        return cardChannels.some(ch => {
+            const chNorm = normalizeChannelName(ch);
+            const chClean = cleanStr(ch);
+            return (
+                (targetNorm && (chNorm === targetNorm || chNorm.includes(targetNorm) || targetNorm.includes(chNorm))) ||
+                (targetClean && chClean === targetClean)
+            );
+        });
+    });
+}
+
+function renderChannelEventsBar(activeChannels = []) {
+    const bar = document.getElementById('channelEventsBar');
+    if (!bar) return;
+
+    const query = (document.getElementById('channelSearch')?.value || '').trim();
+    const matchedSelected = selectedChannelName
+        ? activeChannels.find(ch => cleanStr(ch.name) === cleanStr(selectedChannelName))
+        : null;
+    const channelName = matchedSelected?.name || activeChannels[0]?.name || query;
+
+    if (!channelName) {
+        bar.innerHTML = '';
+        bar.style.display = 'none';
+        updateStickyHeadingOffset();
+        return;
+    }
+
+    const matchingCards = getEventsForChannel(channelName);
+    if (matchingCards.length === 0) {
+        bar.innerHTML = '';
+        bar.style.display = 'none';
+        updateStickyHeadingOffset();
+        return;
+    }
+
+    bar.style.display = 'flex';
+    bar.innerHTML = matchingCards.map(card => {
+        const clone = card.cloneNode(true);
+        clone.removeAttribute('id');
+        clone.style.display = '';
+        clone.querySelectorAll('a.channel-action').forEach(a => {
+            if (/fctv33/i.test(a.textContent || '') || /fctv/i.test(a.getAttribute('href') || '')) {
+                a.remove();
+            }
+        });
+        return clone.outerHTML;
+    }).join('');
+
+    bar.querySelectorAll('.stg-cdn-channel').forEach(btn => {
+        const rawName = String(btn.getAttribute('data-ch-name') || '').replace(/\[\s*\]/g, '').replace(/\s+/g, ' ').trim();
+        const countryHint = String(
+            btn.getAttribute('data-ch-country') || extractCountryCodeFromLabel(rawName) || ''
+        ).trim();
+        const mappedName = resolveMappedFavoriteName(rawName, countryHint);
+        const catalogCh = findCatalogChannel(rawName, countryHint);
+        const displayLabel = catalogCh?.name || mappedName || rawName;
+        btn.textContent = '▶ ' + displayLabel;
+        btn.onclick = (e) => {
+            e.preventDefault();
+            if (catalogCh?.source === 'daddylive') {
+                openDaddyLivePlayerById(catalogCh.id);
+                return;
+            }
+            const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
+            openPlayerModal(displayLabel, playerUrl || '', catalogCh?.url || '');
+        };
+    });
+
+    updateStickyHeadingOffset();
 }
 
 function renderChannelsGrid(channels) {
@@ -966,6 +1081,7 @@ function filterChannels() {
     });
 
     renderChannelsGrid(filtered);
+    renderChannelEventsBar(filtered);
 }
 
 function closePlayerModal() {
