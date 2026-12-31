@@ -241,6 +241,34 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
     ['m+ baloncesto 5', 'M+ Baloncesto 5 ID: 27']
 ]);
 
+const CHANNEL_DISPLAY_NAMES = new Map([
+    ['#vamos spain', 'M+ Vamos'],
+    ['movistar supercopa de espana', 'Movistar Plus+'],
+    ['movistar liga de campeones', 'M+ Liga de Campeones'],
+    ['dazn 1 spain', 'DAZN 1'],
+    ['dazn 2 spain', 'DAZN 2'],
+    ['dazn 3 spain', 'DAZN 3'],
+    ['dazn 4 spain', 'DAZN 4'],
+    ['dazn baloncesto', 'DAZN Baloncesto'],
+    ['dazn baloncesto 2', 'DAZN Baloncesto 2'],
+    ['dazn baloncesto 3', 'DAZN Baloncesto 3'],
+    ['m+ baloncesto', 'M+ Baloncesto'],
+    ['m+ baloncesto 2', 'M+ Baloncesto 2'],
+    ['m+ baloncesto 3', 'M+ Baloncesto 3'],
+    ['m+ baloncesto 4', 'M+ Baloncesto 4'],
+    ['m+ baloncesto 5', 'M+ Baloncesto 5']
+]);
+
+function getChannelDisplayName(rawName) {
+    const cleaned = String(rawName || '')
+        .replace(/\s*\(\s*id\s*:?\s*\d+\s*\)/gi, '')
+        .replace(/\s*id\s*:?\s*\d+\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const lookupKey = cleanStr(cleaned);
+    return CHANNEL_DISPLAY_NAMES.get(lookupKey) || cleaned;
+}
+
 const UNMAPPED_EVENT_CHANNEL_KEYS = new Set([
     'dazn',
     'dazn app gratis',
@@ -1061,11 +1089,7 @@ function renderChannelsGrid(channels) {
         const eventsHtmlList = getEventsHtmlForCatalogChannel(ch.name);
         const eventsCount = eventsHtmlList.length;
 
-        const displayName = String(ch.name || '')
-            .replace(/\s*\(\s*id\s*:?\s*\d+\s*\)/gi, '')
-            .replace(/\s*id\s*:?\s*\d+\b/gi, '')
-            .replace(/\s+/g, ' ')
-            .trim();
+        const displayName = getChannelDisplayName(ch.name);
         const escapedName = displayName.replace(/'/g, "\\'");
         const escapedId = chId.replace(/'/g, "\\'");
 
@@ -1088,11 +1112,11 @@ function renderChannelsGrid(channels) {
             : '';
 
         return `
-            <div class="channel-card" style="flex-wrap:wrap;">
-                <div class="channel-info">
+            <div class="channel-card" style="flex-direction:column; align-items:flex-start; gap:8px;">
+                <div class="channel-info" style="width:100%;">
                     <div class="channel-name" title="${displayName}">${displayName}</div>
                 </div>
-                <div class="channel-actions">
+                <div class="channel-actions" style="width:100%; justify-content:flex-start;">
                     ${eventsToggleHtml}
                     ${actionHtml}
                 </div>
@@ -1119,16 +1143,18 @@ function filterChannels() {
     const query = (document.getElementById('channelSearch')?.value || '').toLowerCase();
 
     const filtered = allCatalogChannels.filter(ch => {
-        const name = (ch.name || '').trim();
-        const lowerName = name.toLowerCase();
+        const rawName = (ch.name || '').trim();
+        const displayName = getChannelDisplayName(rawName);
+        const lowerDisplay = displayName.toLowerCase();
+        const lowerRaw = rawName.toLowerCase();
 
-        const matchesQuery = lowerName.includes(query);
+        const matchesQuery = lowerDisplay.includes(query) || lowerRaw.includes(query);
 
         let matchesLetter = true;
         if (currentLetterFilter === 'EVENTOS') {
-            matchesLetter = getEventsHtmlForCatalogChannel(name).length > 0;
+            matchesLetter = getEventsHtmlForCatalogChannel(rawName).length > 0;
         } else if (currentLetterFilter !== 'Todos') {
-            const firstChar = name.charAt(0).toUpperCase();
+            const firstChar = displayName.charAt(0).toUpperCase();
             if (currentLetterFilter === '#') {
                 matchesLetter = /^[^A-Z]/i.test(firstChar);
             } else {
@@ -1140,8 +1166,8 @@ function filterChannels() {
     });
 
     filtered.sort((a, b) => {
-        const nameA = (a.name || '').trim();
-        const nameB = (b.name || '').trim();
+        const nameA = getChannelDisplayName(a.name);
+        const nameB = getChannelDisplayName(b.name);
         return nameA.localeCompare(nameB, 'es', { sensitivity: 'accent', numeric: true });
     });
 
