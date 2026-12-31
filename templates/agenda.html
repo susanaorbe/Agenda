@@ -91,9 +91,8 @@
             <button type="button" id="clearChannelSearch" onclick="clearSearchInput('channelSearch', 'clearChannelSearch', filterChannels)" title="Borrar búsqueda" style="display: none; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); font-size: 1rem; font-weight: 700; cursor: pointer; padding: 2px 6px; line-height: 1;">✕</button>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 4px; justify-content: center;">
-            <a href="https://sport-tv-guide.live/es/live/my-leagues" onclick="openGuideLink(event)" class="letter-btn" style="text-decoration: none;">Guía</a>
             <button class="letter-btn active" data-mode="EVENTOS" onclick="filterChannelsByLetter('EVENTOS')">Eventos</button>
-            <button class="letter-btn" data-mode="Todos" onclick="filterChannelsByLetter('Todos')">Todos</button>
+            <a href="https://sport-tv-guide.live/es/live/my-leagues" onclick="openGuideLink(event)" class="letter-btn" style="text-decoration: none;">Guía</a>
             <button class="letter-btn" data-mode="#" onclick="filterChannelsByLetter('#')">#</button>
             <button class="letter-btn" data-mode="A" onclick="filterChannelsByLetter('A')">A</button>
             <button class="letter-btn" data-mode="B" onclick="filterChannelsByLetter('B')">B</button>
@@ -121,6 +120,7 @@
             <button class="letter-btn" data-mode="X" onclick="filterChannelsByLetter('X')">X</button>
             <button class="letter-btn" data-mode="Y" onclick="filterChannelsByLetter('Y')">Y</button>
             <button class="letter-btn" data-mode="Z" onclick="filterChannelsByLetter('Z')">Z</button>
+            <button class="letter-btn" data-mode="Todos" onclick="filterChannelsByLetter('Todos')">Todos</button>
         </div>
     </div>
     </div>
