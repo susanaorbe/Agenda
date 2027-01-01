@@ -224,6 +224,9 @@ const AGENDA_CHANNEL_ALIASES = new Map([
 ]);
 
 const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
+    ['m+ laliga', 'LaLiga TV FHD UK'],
+    ['m. laliga', 'LaLiga TV FHD UK'],
+    ['dazn laliga', 'DAZN La Liga HD'],
     ['m+ vamos', '#Vamos Spain ID: 521'],
     ['movistar plus+', 'Movistar Supercopa de España (ID 437)'],
     ['m+ liga de campeones', 'Movistar Liga de Campeones ID: 435'],
@@ -242,6 +245,9 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
 ]);
 
 const CHANNEL_DISPLAY_NAMES = new Map([
+    ['laliga tv fhd uk', 'M+ LALIGA'],
+    ['laliga tv uk', 'M+ LALIGA'],
+    ['dazn la liga hd', 'DAZN LaLiga'],
     ['#vamos spain', 'M+ Vamos'],
     ['movistar supercopa de espana', 'Movistar Plus+'],
     ['movistar liga de campeones', 'M+ Liga de Campeones'],
