@@ -328,9 +328,9 @@ CLEAN_TV_RE = re.compile(
 EVENT_TEXT_RE = re.compile(r"[a-zA-Z0-9]")
 TV_IDENTIFIERS_RE = rx(r"(?:m\+|movistar|dazn|channel|eurosport|rtve|laliga|teledeporte|tv|desport|disney\+?|videopass|prime video|amazon|à punt|mediaset|telecinco|be mad)")
 CHANNEL_LINE_RE = rx(r" tennis channel ", r" orange tv ", r" channel\s*[-–—]\s*orange tv ", r" prime video ", r" à punt mèdia ", r" à punt ", r" mediaset infinity ", r" telecinco ", r" be mad ")
-JUNK_RESIDUES_RE = rx(r"\(\s*(?:cataluña|catalunya|país vasco|pais vasco|galicia|andalucía|andalucia)\s*\)", r"\(\s*(?:ver gratis|ver en directo|acceder|ver)\s*\)", r"\(\s*\d+\s*\)")
+JUNK_RESIDUES_RE = rx(r"\(\s*(?:cataluña|catalunya|barcelona|país vasco|pais vasco|galicia|andalucía|andalucia)\s*\)", r"\(\s*(?:ver gratis|ver en directo|acceder|ver)\s*\)", r"\(\s*\d+\s*\)")
 EVENT_CLEANUP_TRAIL_RE = re.compile(
-    r"\s*-\s*(?:etb\s*[12](?:\s*\([^)]*\))?|orange\s*f[uú]tbol\s*\d*|movistar[^\-]*|dazn[^\-]*|nba\s+league\s+pass|primera\s+federaci[oó]n(?:\s*\(\s*[mo]\d+(?:\s+[mo]\d+)*\s*\))?|\(\s*\d+(?:\s*y\s*\d+)?\s*\))\s*$",
+    r"\s*-\s*(?:etb\s*[12](?:\s*\([^)]*\))?|betev[eé](?:\s*\([^)]*\))?|orange\s*f[uú]tbol\s*\d*|movistar[^\-]*|dazn[^\-]*|nba\s+league\s+pass|primera\s+federaci[oó]n(?:\s*\(\s*[mo]\d+(?:\s+[mo]\d+)*\s*\))?|\(\s*\d+(?:\s*y\s*\d+)?\s*\))\s*$",
     re.IGNORECASE
 )
 
@@ -413,7 +413,7 @@ NATIONS_LEAGUE_RE = rx(r" nations league ")
 EXCLUDED_CHANNELS = {
     "* sin tv en directo *", "antel tv internacional", "aragón play", "aragón tv",
     "asobal tv", "atp tennis tv", "athletic-club.eus", "baloncesto tv",
-    "baloncesto tv ppv", "barclays women's super league youtube", "be mad", "betevé web",
+    "baloncesto tv ppv", "barclays women's super league youtube", "be mad", "betevé", "betevé web",
     "beisbolplay", "canal 9 soria youtube", "cayotv youtube", "cmmplay",
     "concacaf youtube", "conmebol libertadores youtube", "dazn 1 bar(m148)", "dazn 1 bar", "dazn 2 bar(m149)",
     "dazn 2 bar", "deportes tvcanaria youtube", "eleventv youtube", "esport3 web",

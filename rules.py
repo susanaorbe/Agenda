@@ -246,6 +246,7 @@ def normalize_event_title(event_text: str, competition_label: str = "") -> str:
 
     joined = " ".join(out_parts)
     joined = re.sub(r"\s+-\s+", " - ", joined)
+    joined = EVENT_CLEANUP_TRAIL_RE.sub("", joined).strip()
     joined = re.sub(r"\s+", " ", joined).strip()
     return joined
 
@@ -774,7 +775,7 @@ def parse_row_elements(item) -> tuple[str, str, list[str], str, list[str]]:
             or any(term in part_lower for term in (
                 "m+", "dazn", "youtube", "fanatiz", "onefootball",
                 "siroko", "tv footballclub", "aragon tv", "aragon play",
-                "cmmplay", "etb1", "tvg", "tv3", "esport3", "hbo max", "ehf tv", "videopass", "prime video", "amazon", "à punt", "rcn", "beisbolplay", "app",
+                "cmmplay", "etb1", "beteve", "tvg", "tv3", "esport3", "hbo max", "ehf tv", "videopass", "prime video", "amazon", "à punt", "rcn", "beisbolplay", "app",
                 "mediaset", "telecinco", "be mad"
             ))
         )
