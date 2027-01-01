@@ -188,8 +188,8 @@ function clearSearchInput(inputId, btnId, callback) {
 
 const AGENDA_CHANNEL_ALIASES = new Map([
   ['dazn f1', 'DAZN F1 FHD'],
-  ['m. laliga', 'LaLiga TV FHD UK'],
-  ['m+ laliga', 'LaLiga TV FHD UK'],
+  ['m. laliga', 'M+ LALIGA ID: 84'],
+  ['m+ laliga', 'M+ LALIGA ID: 84'],
   ['m+ deportes', 'Movistar Deportes 1 FHD'],
   ['teledeporte', 'Teledeporte FHD'],
   ['altitude', 'Altitude Sports HD US'],
@@ -224,8 +224,8 @@ const AGENDA_CHANNEL_ALIASES = new Map([
 ]);
 
 const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
-    ['m+ laliga', 'LaLiga TV FHD UK'],
-    ['m. laliga', 'LaLiga TV FHD UK'],
+    ['m+ laliga', 'M+ LALIGA ID: 84'],
+    ['m. laliga', 'M+ LALIGA ID: 84'],
     ['dazn laliga', 'DAZN La Liga HD'],
     ['m+ vamos', '#Vamos Spain ID: 521'],
     ['movistar plus+', 'Movistar Supercopa de España (ID 437)'],
@@ -245,9 +245,8 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
 ]);
 
 const CHANNEL_DISPLAY_NAMES = new Map([
-    ['laliga tv fhd uk', 'M+ LALIGA'],
-    ['laliga tv uk', 'M+ LALIGA'],
-    ['laliga tv', 'M+ LALIGA'],
+    ['m+ laliga', 'M+ LALIGA'],
+    ['m. laliga', 'M+ LALIGA'],
     ['dazn la liga hd', 'DAZN LaLiga'],
     ['dazn laliga', 'DAZN LaLiga'],
     ['#vamos spain', 'M+ Vamos'],
@@ -284,6 +283,8 @@ const UNMAPPED_EVENT_CHANNEL_KEYS = new Set([
 ]);
 
 const EXPLICIT_STREAM_ID_EQUIVALENCES = [
+    { key: 'm+ laliga', name: 'M+ LALIGA', streamId: '84' },
+    { key: 'm. laliga', name: 'M+ LALIGA', streamId: '84' },
     { key: 'dazn baloncesto', name: 'DAZN Baloncesto', streamId: '166' },
     { key: 'dazn baloncesto 2', name: 'DAZN Baloncesto 2', streamId: '167' },
     { key: 'dazn baloncesto 3', name: 'DAZN Baloncesto 3', streamId: '168' },
@@ -1016,18 +1017,22 @@ function extractEventChannelsForIndex(card) {
         const mappedName = resolveExplicitChannelEquivalence(raw);
         if (!mappedName) return;
 
+        const wantedStreamId = extractDaddyLiveId(mappedName);
         const mappedLookup = normalizeCatalogLookupKey(mappedName);
         const catalogCh = Array.isArray(allCatalogChannels)
             ? (
+                (wantedStreamId
+                    ? allCatalogChannels.find(ch => String(ch.stream_id || extractDaddyLiveId(ch.url) || '') === String(wantedStreamId))
+                    : null) ||
                 allCatalogChannels.find(ch => cleanStr(ch.name) === cleanStr(mappedName)) ||
                 allCatalogChannels.find(ch => normalizeCatalogLookupKey(ch.name) === mappedLookup)
             )
             : null;
         const display = (catalogCh?.name || mappedName).trim();
-        const key = normalizeCatalogLookupKey(display) || cleanStr(display);
+        const key = wantedStreamId ? `id:${wantedStreamId}` : (normalizeCatalogLookupKey(display) || cleanStr(display));
         if (key && !seen.has(key)) {
             seen.add(key);
-            names.push(display);
+            names.push({ key, display });
         }
     });
 
@@ -1052,8 +1057,10 @@ function rebuildChannelEventsIndex() {
 
         const channels = extractEventChannelsForIndex(card);
         if (!channels.length) continue;
-        for (const chName of channels) {
-            const key = normalizeCatalogLookupKey(chName) || cleanStr(chName);
+        for (const chEntry of channels) {
+            const key = typeof chEntry === 'string'
+                ? (normalizeCatalogLookupKey(chEntry) || cleanStr(chEntry))
+                : chEntry.key;
             if (!key) continue;
             if (!channelEventsIndex.has(key)) {
                 channelEventsIndex.set(key, []);
@@ -1065,7 +1072,15 @@ function rebuildChannelEventsIndex() {
     }
 }
 
-function getEventsHtmlForCatalogChannel(channelName) {
+function getEventsHtmlForCatalogChannel(channelOrName) {
+    const isObj = channelOrName && typeof channelOrName === 'object';
+    const channelName = isObj ? (channelOrName.name || '') : String(channelOrName || '');
+    const streamId = isObj
+        ? String(channelOrName.stream_id || extractDaddyLiveId(channelOrName.url) || '')
+        : String(extractDaddyLiveId(channelName) || '');
+    if (streamId && channelEventsIndex.has(`id:${streamId}`)) {
+        return channelEventsIndex.get(`id:${streamId}`);
+    }
     const targetKey = normalizeCatalogLookupKey(channelName) || cleanStr(channelName);
     if (!targetKey) return [];
     return channelEventsIndex.get(targetKey) || channelEventsIndex.get(cleanStr(channelName)) || [];
@@ -1100,7 +1115,7 @@ function renderChannelsGrid(channels) {
         const playable = Boolean(url);
         const chId = String(ch.id || '');
         const isExpanded = expandedChannelIds.has(chId);
-        const eventsHtmlList = getEventsHtmlForCatalogChannel(ch.name);
+        const eventsHtmlList = getEventsHtmlForCatalogChannel(ch);
         const eventsCount = eventsHtmlList.length;
 
         const displayName = getChannelDisplayName(ch.name);
@@ -1166,7 +1181,7 @@ function filterChannels() {
 
         let matchesLetter = true;
         if (currentLetterFilter === 'EVENTOS') {
-            matchesLetter = getEventsHtmlForCatalogChannel(rawName).length > 0;
+            matchesLetter = getEventsHtmlForCatalogChannel(ch).length > 0;
         } else if (currentLetterFilter !== 'Todos') {
             const firstChar = displayName.charAt(0).toUpperCase();
             if (currentLetterFilter === '#') {
