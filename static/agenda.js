@@ -247,7 +247,9 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
 const CHANNEL_DISPLAY_NAMES = new Map([
     ['laliga tv fhd uk', 'M+ LALIGA'],
     ['laliga tv uk', 'M+ LALIGA'],
+    ['laliga tv', 'M+ LALIGA'],
     ['dazn la liga hd', 'DAZN LaLiga'],
+    ['dazn laliga', 'DAZN LaLiga'],
     ['#vamos spain', 'M+ Vamos'],
     ['movistar supercopa de espana', 'Movistar Plus+'],
     ['movistar liga de campeones', 'M+ Liga de Campeones'],
@@ -332,13 +334,19 @@ function ensureEquivalentDaddyLiveChannels() {
 
 
 function normalizeCatalogLookupKey(name) {
-    return cleanStr(
+    const base = cleanStr(
         String(name || '')
             .replace(/\b(?:id\s*:?\s*\d+|\(\s*id\s*:?\s*\d+\s*\))/gi, ' ')
             .replace(/[()+]/g, ' ')
             .replace(/\s+/g, ' ')
             .trim()
     );
+    const mapped = CHANNEL_DISPLAY_NAMES.get(base);
+    if (mapped) return cleanStr(mapped);
+    return base
+        .replace(/\b(?:fhd|hd|sd|hevc|4k|us|uk|pt|es|fr|it|de|bg|cy|dk|se)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 }
 
 function resolveExplicitChannelEquivalence(rawName) {
