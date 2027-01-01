@@ -32,11 +32,12 @@ from rules import (
     parse_row_elements,
 )
 
-FCTV_DIRECTORY_PRIMARY_URL = "https://heylink.me/fctvlink"
+FCTV_DIRECTORY_PRIMARY_URL = "https://link-pages.pages.dev/fctvlink"
 FCTV_DEFAULT_ACTIVE_DOMAIN = "fctv33go.rest"
 
 BLOCKED_FCTV_DOMAINS = {
     "heylink.me",
+    "link-pages.pages.dev",
     "www.heylink.me",
     "taplink.cc",
     "taplink.at",
@@ -374,7 +375,7 @@ def _resolve_fctv_domain_from_heylink(directory_url: str) -> str | None:
                         if len(debug_items) < 12:
                             debug_items.append(f"{item.get('tag')}: txt={txt!r} aria={aria!r} href={href!r}")
 
-                        if any(k in txt_u for k in ("APK", "TVBOX", "TV / TVBOX", "TELEGRAM")):
+                        if any(k in txt_u for k in ("APK", "TVBOX", "TV / TVBOX", "TELEGRAM", "TG")):
                             continue
 
                         if href and not href.startswith(("#", "mailto:", "javascript:")):

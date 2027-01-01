@@ -22,7 +22,7 @@ REQUEST_HEADERS = {
 }
 
 REQUEST_TIMEOUT = 15
-FCTV_DIRECTORY_URL = "https://heylink.me/fctvlink"
+FCTV_DIRECTORY_URL = "https://link-pages.pages.dev/fctvlink"
 DADDYLIVE_DIRECTORY_URL = "https://daddylive.pk/"
 
 _NORMALIZE_TRANSLATION = str.maketrans({
