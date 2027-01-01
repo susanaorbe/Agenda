@@ -318,7 +318,9 @@ function ensureEquivalentDaddyLiveChannels() {
     const baseOrigin = resolveDaddyLiveBaseOrigin();
     for (const eq of EXPLICIT_STREAM_ID_EQUIVALENCES) {
         const exists = allCatalogChannels.some(ch =>
-            cleanStr(ch.name) === eq.key || String(ch.stream_id || '') === eq.streamId
+            cleanStr(ch.name) === eq.key ||
+            cleanStr(getChannelDisplayName(ch.name)) === cleanStr(eq.name) ||
+            String(ch.stream_id || '') === eq.streamId
         );
         if (!exists) {
             allCatalogChannels.push({
@@ -1029,10 +1031,11 @@ function extractEventChannelsForIndex(card) {
             )
             : null;
         const display = (catalogCh?.name || mappedName).trim();
+        const displayKey = cleanStr(getChannelDisplayName(display));
         const key = wantedStreamId ? `id:${wantedStreamId}` : (normalizeCatalogLookupKey(display) || cleanStr(display));
         if (key && !seen.has(key)) {
             seen.add(key);
-            names.push({ key, display });
+            names.push({ key, display, displayKey, streamId: wantedStreamId || '' });
         }
     });
 
@@ -1058,15 +1061,16 @@ function rebuildChannelEventsIndex() {
         const channels = extractEventChannelsForIndex(card);
         if (!channels.length) continue;
         for (const chEntry of channels) {
-            const key = typeof chEntry === 'string'
-                ? (normalizeCatalogLookupKey(chEntry) || cleanStr(chEntry))
-                : chEntry.key;
-            if (!key) continue;
-            if (!channelEventsIndex.has(key)) {
-                channelEventsIndex.set(key, []);
-            }
-            if (!channelEventsIndex.get(key).includes(clone.outerHTML)) {
-                channelEventsIndex.get(key).push(clone.outerHTML);
+            const keys = typeof chEntry === 'string'
+                ? [normalizeCatalogLookupKey(chEntry) || cleanStr(chEntry)]
+                : [chEntry.key, chEntry.displayKey ? `disp:${chEntry.displayKey}` : ''].filter(Boolean);
+            for (const key of keys) {
+                if (!channelEventsIndex.has(key)) {
+                    channelEventsIndex.set(key, []);
+                }
+                if (!channelEventsIndex.get(key).includes(clone.outerHTML)) {
+                    channelEventsIndex.get(key).push(clone.outerHTML);
+                }
             }
         }
     }
@@ -1080,6 +1084,10 @@ function getEventsHtmlForCatalogChannel(channelOrName) {
         : String(extractDaddyLiveId(channelName) || '');
     if (streamId && channelEventsIndex.has(`id:${streamId}`)) {
         return channelEventsIndex.get(`id:${streamId}`);
+    }
+    const dispKey = cleanStr(getChannelDisplayName(channelName));
+    if (dispKey && channelEventsIndex.has(`disp:${dispKey}`)) {
+        return channelEventsIndex.get(`disp:${dispKey}`);
     }
     const targetKey = normalizeCatalogLookupKey(channelName) || cleanStr(channelName);
     if (!targetKey) return [];
@@ -1193,6 +1201,21 @@ function filterChannels() {
 
         return matchesQuery && matchesLetter;
     });
+
+    if (currentLetterFilter === 'EVENTOS') {
+        const seenDisplay = new Map();
+        for (const ch of filtered) {
+            const dispKey = cleanStr(getChannelDisplayName(ch.name));
+            const existing = seenDisplay.get(dispKey);
+            const chEvents = getEventsHtmlForCatalogChannel(ch).length;
+            const existingEvents = existing ? getEventsHtmlForCatalogChannel(existing).length : -1;
+            if (!existing || chEvents > existingEvents) {
+                seenDisplay.set(dispKey, ch);
+            }
+        }
+        filtered.length = 0;
+        filtered.push(...seenDisplay.values());
+    }
 
     filtered.sort((a, b) => {
         const nameA = getChannelDisplayName(a.name);
@@ -1392,3 +1415,33 @@ function applyFilters() {
         }
     }
 }
+
+// Patch directo para M+ LALIGA (ID 84) - excluyendo ID 276 (LaLigaTV UK)
+(function patchMplusLaLiga84() {
+  const TARGET_ID = '84';
+  const BLOCKED_ID = '276';
+  const origRebuild = window.rebuildChannelEventsIndex;
+  if (typeof origRebuild === 'function') {
+    window.rebuildChannelEventsIndex = function patchedRebuild() {
+      origRebuild.apply(this, arguments);
+      const cards = Array.from(document.querySelectorAll('#futbolenlatvTable .stg-event-card'))
+        .filter(c => c.id !== 'dynamicEmptyState');
+      for (const card of cards) {
+        const chText = Array.from(card.querySelectorAll('.stg-channels-row .tv-badge, .stg-channels-row .stg-cdn-channel'))
+          .map(el => (el.getAttribute('data-ch-name') || el.textContent || '').toLowerCase())
+          .join(' ');
+        if (/\bm[+.]\s*laliga\b/.test(chText) && !chText.includes('276')) {
+          const clone = card.cloneNode(true);
+          clone.removeAttribute('id');
+          clone.style.display = '';
+          for (const key of [`id:${TARGET_ID}`, 'disp:m+ laliga']) {
+            if (!channelEventsIndex.has(key)) channelEventsIndex.set(key, []);
+            if (!channelEventsIndex.get(key).includes(clone.outerHTML)) {
+              channelEventsIndex.get(key).push(clone.outerHTML);
+            }
+          }
+        }
+      }
+    };
+  }
+})();
