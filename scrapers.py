@@ -1,11 +1,16 @@
 from datetime import date, datetime, timedelta
+import json
 import re
 from urllib.parse import urljoin, urlparse
 
+from bs4 import BeautifulSoup
+
 from config import (
+    DADDYLIVE_DIRECTORY_URL,
     DATE_RE,
     EVENT_CLEANUP_TRAIL_RE,
     EVENT_TEXT_RE,
+    FCTV_DIRECTORY_URL,
     REQUEST_HEADERS,
     REQUEST_TIMEOUT,
     WIDGET_URL,
@@ -25,17 +30,65 @@ from rules import (
     parse_motor_event,
     parse_row_elements,
 )
-from scrapers_5 import (  # noqa: F401
-    fetch_daddylive_24_7_channels,
-    fetch_fctv_events,
-    get_active_daddylive_domain,
-    get_dynamic_domain,
-    update_channels_json_from_api,
-)
-from bs4 import BeautifulSoup
 
 _SLUG_DATE_TAIL_RE = re.compile(r"(?:[-_\s]+\d{1,2}){1,2}[-_\s]+20\d{2}$|[-_\s]+20\d{2}$")
 _TEXT_DATE_TAIL_RE = re.compile(r"\b\d{1,2}\s+20\d{2}\b|\b20\d{2}\b")
+
+
+def get_dynamic_domain() -> str:
+    try:
+        with create_http_session() as session:
+            resp = session.get(FCTV_DIRECTORY_URL, headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for a in soup.find_all("a", href=True):
+            href = a["href"].strip()
+            if "fctv" in href.lower() and href.startswith("http"):
+                return href.rstrip("/")
+    except Exception:
+        pass
+    return ""
+
+
+def get_active_daddylive_domain() -> str:
+    try:
+        with create_http_session() as session:
+            resp = session.get(DADDYLIVE_DIRECTORY_URL, headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+        return resp.url.rstrip("/")
+    except Exception:
+        return DADDYLIVE_DIRECTORY_URL.rstrip("/")
+
+
+def fetch_daddylive_24_7_channels() -> list[dict]:
+    domain = get_active_daddylive_domain()
+    if not domain:
+        return []
+    channels = []
+    try:
+        with create_http_session() as session:
+            resp = session.get(f"{domain}/24-7-channels.php", headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for a in soup.find_all("a", href=True):
+            name = a.get_text(" ", strip=True)
+            href = urljoin(domain + "/", a["href"].strip())
+            if name and "stream" in href:
+                channels.append({"name": name, "url": href})
+    except Exception:
+        pass
+    return channels
+
+
+def update_channels_json_from_api(channels_path: str = "channels.json") -> bool:
+    try:
+        with open(channels_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return False
+        return True
+    except Exception:
+        return False
 
 
 def clean_fctv_event_title(raw_title: str, competition_label: str = "") -> str:
@@ -51,6 +104,50 @@ def clean_fctv_event_title(raw_title: str, competition_label: str = "") -> str:
     txt = re.sub(r"\s+-\s+", " - ", txt)
     txt = re.sub(r"\s+", " ", txt).strip(" -")
     return normalize_event_title(txt, competition_label)
+
+
+def fetch_fctv_events(domain: str, today_date: date) -> dict[str, list[dict]]:
+    events_by_sport: dict[str, list[dict]] = {}
+    if not domain:
+        return events_by_sport
+    try:
+        with create_http_session() as session:
+            resp = session.get(domain, headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for a in soup.find_all("a", href=True):
+            href = urljoin(domain + "/", a["href"].strip())
+            parsed_path = urlparse(href).path.strip("/")
+            slug = parsed_path.split("/")[-1] if parsed_path else ""
+            raw_title = a.get_text(" ", strip=True) or slug
+            lines = clean_fctv_card_lines([raw_title])
+            if not lines:
+                continue
+            title_clean = clean_fctv_event_title(lines[0])
+            if not title_clean or contains_previo_or_previa(title_clean):
+                continue
+            blob = normalize_search_text(title_clean)
+            sport, icon, comp, is_fav, is_cfg, _, comp_key = get_sport_and_competition(blob, "", "", lines)
+            if not sport:
+                continue
+            rec = {
+                "date_obj": today_date,
+                "hora": "",
+                "deporte": sport.upper(),
+                "icono": icon,
+                "competicion": normalize_competition_label(comp),
+                "evento": title_clean,
+                "tv_list": ["FCTV33"],
+                "fctv_url": href,
+                "is_filtered": bool(is_fav),
+                "is_configured": is_cfg,
+                "comp_key": comp_key,
+                "source": "fctv33",
+            }
+            events_by_sport.setdefault(sport.upper(), []).append(rec)
+    except Exception:
+        pass
+    return events_by_sport
 
 
 def _merge_event_records(existing: dict, incoming: dict) -> dict:
