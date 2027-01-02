@@ -241,7 +241,9 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
     ['m+ baloncesto 2', 'M+ Baloncesto 2 ID: 18'],
     ['m+ baloncesto 3', 'M+ Baloncesto 3 ID: 28'],
     ['m+ baloncesto 4', 'M+ Baloncesto 4 ID: 26'],
-    ['m+ baloncesto 5', 'M+ Baloncesto 5 ID: 27']
+    ['m+ baloncesto 5', 'M+ Baloncesto 5 ID: 27'],
+    ['tennis channel', 'Tennis Channel ID: 40'],
+    ['teledeporte', 'Teledeporte ID: 529']
 ]);
 
 const CHANNEL_DISPLAY_NAMES = new Map([
@@ -266,7 +268,9 @@ const CHANNEL_DISPLAY_NAMES = new Map([
     ['m+ baloncesto 2', 'M+ Baloncesto 2'],
     ['m+ baloncesto 3', 'M+ Baloncesto 3'],
     ['m+ baloncesto 4', 'M+ Baloncesto 4'],
-    ['m+ baloncesto 5', 'M+ Baloncesto 5']
+    ['m+ baloncesto 5', 'M+ Baloncesto 5'],
+    ['tennis channel', 'Tennis Channel'],
+    ['teledeporte', 'Teledeporte']
 ]);
 
 function getChannelDisplayName(rawName) {
@@ -295,7 +299,9 @@ const EXPLICIT_STREAM_ID_EQUIVALENCES = [
     { key: 'm+ baloncesto 2', name: 'M+ Baloncesto 2', streamId: '18' },
     { key: 'm+ baloncesto 3', name: 'M+ Baloncesto 3', streamId: '28' },
     { key: 'm+ baloncesto 4', name: 'M+ Baloncesto 4', streamId: '26' },
-    { key: 'm+ baloncesto 5', name: 'M+ Baloncesto 5', streamId: '27' }
+    { key: 'm+ baloncesto 5', name: 'M+ Baloncesto 5', streamId: '27' },
+    { key: 'tennis channel', name: 'Tennis Channel', streamId: '40' },
+    { key: 'teledeporte', name: 'Teledeporte', streamId: '529' }
 ];
 
 function getExplicitStreamEquivalence(rawName) {
