@@ -359,7 +359,6 @@ def parse_motor_event(blob: str, raw_tournament: str, text_lines: list[str]) -> 
 
 
 def _is_non_football_premier_event(padded_blob: str) -> bool:
-    """Detecta torneos o eventos de otros deportes con la palabra 'premier' (ej. WBSC Premier 12)."""
     if re.search(r"\bwbsc\s+premier(?:\s+\d+)?\b", padded_blob):
         return True
     if " premier 12 " in padded_blob or re.search(r"\bpremier\s*12\b", padded_blob):
@@ -372,7 +371,6 @@ def _is_non_football_premier_event(padded_blob: str) -> bool:
 
 
 def _is_english_premier_league(padded_blob: str) -> bool:
-    """Valida por lista blanca que una mención a 'Premier League' corresponda realmente a la liga inglesa."""
     if any(tok in padded_blob for tok in (" women ", " femenina ", " femenino ", " u21 ", " u18 ", " sub 21 ", " sub 18 ", " premier 2 ", " premier league 2 ", " premier league cup ", " international cup ", " asia trophy ")):
         return False
     explicit_england_markers = (
@@ -391,6 +389,15 @@ def _is_english_premier_league(padded_blob: str) -> bool:
         if ENGLISH_PREMIER_CLUBS_RE.search(dotless_blob):
             return True
     return False
+
+
+def _is_spanish_tennis_favorite(padded_blob: str) -> bool:
+    if SPANISH_TENNIS_PLAYERS_RE.search(padded_blob):
+        return True
+    if SPAIN_SELECTION_RE.search(padded_blob):
+        return True
+    dotless_blob = re.sub(r"\s+", " ", re.sub(r"\.+", "", padded_blob))
+    return bool(SPANISH_TENNIS_PLAYERS_RE.search(dotless_blob))
 
 
 def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text_lines: list[str]) -> tuple[str, str, str, bool, bool, str, str]:
@@ -435,9 +442,12 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
     if DAVIS_CUP_RE.search(padded_blob):
         if GOLF_RE.search(padded_tv) or "movistar golf" in padded_blob:
             return ("", "", "", False, False, "", "")
-        if not SPAIN_SELECTION_RE.search(padded_blob):
+        if not _is_spanish_tennis_favorite(padded_blob):
             return ("", "", "", False, False, "", "")
-        comp = raw_tournament if raw_tournament and raw_tournament.lower() not in {"tenis", "atp", "wta", ""} else "Davis Cup"
+        if "united cup" in padded_blob:
+            comp = "United Cup"
+        else:
+            comp = raw_tournament if raw_tournament and raw_tournament.lower() not in {"tenis", "atp", "wta", ""} else "Davis Cup"
         return ("Tenis", "🎾", comp, True, True, "", "tenis")
 
     if WHEELCHAIR_TENNIS_RE.search(padded_blob):
@@ -446,11 +456,14 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
     if TENNIS_EVENT_RE.search(padded_blob):
         if GOLF_RE.search(padded_tv) or "movistar golf" in padded_blob:
             return ("", "", "", False, False, "", "")
-        is_fav = bool(SPANISH_TENNIS_PLAYERS_RE.search(padded_blob))
+        is_fav = _is_spanish_tennis_favorite(padded_blob)
         if not is_fav:
             return ("", "", "", False, False, "", "")
-        tour = "WTA" if WTA_RE.search(padded_blob) else "ATP"
-        comp = raw_tournament if raw_tournament and raw_tournament.lower() not in {"tenis", "atp", "wta", ""} else f"{tour} Tour"
+        if "united cup" in padded_blob:
+            comp = "United Cup"
+        else:
+            tour = "WTA" if WTA_RE.search(padded_blob) else "ATP"
+            comp = raw_tournament if raw_tournament and raw_tournament.lower() not in {"tenis", "atp", "wta", ""} else f"{tour} Tour"
         return ("Tenis", "🎾", comp, True, True, "", "tenis")
 
     if is_explicit_basketball or BASKET_ALLOWED_COMPETITIONS_RE.search(padded_blob):
@@ -609,11 +622,6 @@ def is_event_allowed_by_futbolenlatv_rules(
     event_title: str,
     raw_lines: list[str] | None = None,
 ) -> tuple[bool, bool, str, str, str, str, str]:
-    """
-    Evalúa si un evento y su competición son permitidos exactamente con las mismas reglas
-    que FUTBOLENLATV para 'FÚTBOL', 'BALONCESTO', 'TENIS' y 'MOTOR'.
-    Retorna: (allowed, is_fav, final_sport_label, final_icon, final_comp_label, final_event_title, comp_key)
-    """
     cleaned_input_lines = clean_fctv_card_lines(raw_lines)
     lines = list(cleaned_input_lines)
     raw_comp = str(competition_label or "").strip()

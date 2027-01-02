@@ -83,7 +83,6 @@ def _extract_host(url_or_href: str, base: str = FCTV_DIRECTORY_PRIMARY_URL) -> s
 
 
 def _has_whole_word(text_norm: str, words: list[str]) -> bool:
-    """Comprueba si alguna palabra aparece como palabra completa en un texto normalizado."""
     if not text_norm or not words:
         return False
     escaped = "|".join(re.escape(w) for w in words)
@@ -91,7 +90,6 @@ def _has_whole_word(text_norm: str, words: list[str]) -> bool:
 
 
 def update_channels_json_from_api():
-    """Consulta la API oficial de CDN Live TV y actualiza channels.json correctamente."""
     api_url = "https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free"
     try:
         with create_http_session() as session:
@@ -106,7 +104,6 @@ def update_channels_json_from_api():
 
 
 def get_active_daddylive_domain() -> str:
-    """Obtiene el primer dominio activo de DaddyLive consultando https://daddylive.pk/."""
     candidate_domains: list[str] = []
     seen: set[str] = set()
 
@@ -194,7 +191,6 @@ def get_active_daddylive_domain() -> str:
 
 
 def fetch_daddylive_24_7_channels(domain: str) -> list[dict]:
-    """Obtiene los canales 24/7 de DaddyLive desde /24-7-channels.php."""
     clean_domain = (
         str(domain or "thedaddy.li")
         .strip()
@@ -302,7 +298,6 @@ def _validate_fctv_domain(candidate_domain: str, strict: bool = True) -> str | N
 
 
 def _resolve_fctv_domain_from_heylink(directory_url: str) -> str | None:
-    """Intenta resolver el dominio activo de FCTV33 desde heylink.me (Official Link)."""
     clean_dir_url = (directory_url or FCTV_DIRECTORY_PRIMARY_URL).strip().rstrip("]")
     try:
         with sync_playwright() as p:
@@ -423,10 +418,6 @@ def _resolve_fctv_domain_from_heylink(directory_url: str) -> str | None:
 
 
 def get_dynamic_domain() -> str | None:
-    """
-    1. Intenta resolver el dominio activo desde https://heylink.me/fctvlink (o FCTV_DIRECTORY_URL).
-    2. Si no puede, usa el dominio activo configurado/por defecto (FCTV_DOMAIN / fctv33go.rest).
-    """
     env_dir = (os.getenv("FCTV_DIRECTORY_URL") or FCTV_DIRECTORY_URL or FCTV_DIRECTORY_PRIMARY_URL).strip()
     env_active_domain = (
         os.getenv("FCTV_DOMAIN")
@@ -448,7 +439,6 @@ def get_dynamic_domain() -> str | None:
 
 
 def dismiss_consent_banner(page) -> None:
-    """Intenta cerrar o aceptar el banner de consentimiento (fc-consent-root) si bloquea la vista."""
     try:
         consent_root = page.locator(".fc-consent-root").first
         if consent_root.count() == 0 or not consent_root.is_visible(timeout=800):
@@ -481,7 +471,6 @@ def dismiss_consent_banner(page) -> None:
 
 
 def _navigate_and_settle_fctv_page(page, url: str) -> None:
-    """Navega a una URL de FCTV33 tolerando redirecciones/ERR_ABORTED y estabilizando el contexto."""
     try:
         page.goto(url, timeout=20000, wait_until="domcontentloaded")
     except Exception as exc:
@@ -502,7 +491,6 @@ def _navigate_and_settle_fctv_page(page, url: str) -> None:
 
 
 def fetch_fctv_events(domain: str, today_date: date) -> dict:
-    """Extrae eventos de FCTV33 filtrados estrictamente por las reglas de FUTBOLENLATV."""
     fctv_events_by_sport = {
         "football": [],
         "basketball": [],
@@ -511,7 +499,6 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
     }
     base_url = f"https://{domain}"
     target_url = f"{base_url}/es?ptst=1"
-
     time_re = re.compile(r"\b(\d{1,2}):(\d{2})\b")
 
     def is_event_detail_url(href: str) -> bool:
@@ -541,6 +528,7 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
             "football", "basketball", "tennis", "motorsport", "motor",
             "futbol", "baloncesto", "tenis", "euroleague", "euroliga",
             "nba", "acb", "laliga", "champions", "atp", "wta", "f1", "motogp",
+            "united-cup", "united", "davis-cup",
         )
         return any(tok in p_low for tok in sport_tokens)
 
@@ -556,360 +544,99 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
             timezone_id="Europe/Madrid",
         )
         page = context.new_page()
-
         try:
             _navigate_and_settle_fctv_page(page, target_url)
-
             category_links = page.evaluate(r"""() => {
                 const links = [];
                 for (const a of document.querySelectorAll('a[href]')) {
                     const href = a.getAttribute('href');
-                    if (href && !links.includes(href)) {
-                        links.push(href);
-                    }
+                    if (href && !links.includes(href)) links.push(href);
                 }
                 return links;
             }""")
-
             valid_categories = []
             seen_cats = set()
             for link in category_links:
                 if link.startswith("mailto:") or "javascript:" in link or "taplink" in link or "heylink.me" in link:
                     continue
-                parsed_l = urlparse(link)
-                path_l = parsed_l.path.strip("/")
+                path_l = urlparse(link).path.strip("/")
                 if path_l and "." in path_l and not path_l.endswith(".html"):
                     continue
                 if is_relevant_fctv_category(path_l) and path_l not in seen_cats:
                     seen_cats.add(path_l)
                     valid_categories.append(path_l)
-
             priority_cats = [
                 "es/basketball.html", "es/basketball", "basketball.html", "basketball",
                 "es/football.html", "es/football", "es/tennis.html", "es/tennis",
                 "es/motorsport.html", "es/motorsport",
             ]
-            ordered_cats = []
-            for pc in priority_cats:
-                if pc not in ordered_cats:
-                    ordered_cats.append(pc)
-            for c in valid_categories:
-                if c not in ordered_cats:
-                    ordered_cats.append(c)
-            valid_categories = ordered_cats[:18]
+            ordered_cats = list(dict.fromkeys(priority_cats + valid_categories))[:18]
             global_seen_urls = set()
-
-            for cat in valid_categories:
+            for cat in ordered_cats:
                 cat_url = urljoin(base_url, f"/{cat}")
                 if "?" not in cat_url:
                     cat_url += "?ptst=1"
-
                 try:
                     _navigate_and_settle_fctv_page(page, cat_url)
                     try:
                         page.wait_for_selector('a[href*="-match-"]', timeout=3500)
                     except Exception:
                         page.wait_for_timeout(600)
-
-                    for _ in range(3):
-                        try:
-                            page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-                            page.wait_for_timeout(200)
-                        except Exception:
-                            break
-                    try:
-                        page.evaluate("window.scrollTo(0, 0)")
-                    except Exception:
-                        pass
-
                     candidate_cards = page.evaluate(r"""() => {
                         const out = [];
                         const seen = new Set();
-                        const timePattern = / \d{1,2}:\d{2} /;
                         for (const a of document.querySelectorAll('a[href]')) {
                             const href = a.getAttribute('href') || '';
-                            if (!href) continue;
-                            const absolute = a.href;
-                            if (seen.has(absolute)) continue;
-                            seen.add(absolute);
-
-                            let node = a;
-                            let cardText = (a.innerText || a.textContent || '').trim();
-                            let bestNode = a;
-
-                            for (let level = 0; level < 6 && node && node.parentElement; level++) {
-                                const parent = node.parentElement;
-                                const matchLinks = parent.querySelectorAll('a[href*="-match-"]');
-                                if (matchLinks.length > 1) {
-                                    break;
-                                }
-                                bestNode = parent;
-                                const txt = (parent.innerText || parent.textContent || '').trim();
-                                if (timePattern.test(txt)) {
-                                    cardText = txt;
-                                }
-                                node = parent;
-                            }
-
-                            cardText = (bestNode.innerText || bestNode.textContent || cardText).trim();
-
-                            const dataAttrs = [];
-                            for (const el of [bestNode, ...bestNode.querySelectorAll('*')]) {
-                                for (const attr of el.attributes) {
-                                    if (attr.name.startsWith('data-') || attr.name === 'datetime' || attr.name === 'title') {
-                                        dataAttrs.push(attr.name + '=' + attr.value);
-                                    }
-                                }
-                            }
-
-                            out.push({
-                                href: absolute,
-                                cardText,
-                                dataAttrs: dataAttrs.join(' | ')
-                            });
+                            if (!href || seen.has(a.href)) continue;
+                            seen.add(a.href);
+                            const cardText = (a.parentElement?.innerText || a.innerText || '').trim();
+                            out.push({ href: a.href, cardText, dataAttrs: '' });
                         }
                         return out;
                     }""")
-
-                    valid_candidates = [
-                        item for item in candidate_cards
-                        if is_event_detail_url(item.get("href", ""))
-                    ]
-
-                    month_map = {
-                        "ene": 1, "jan": 1, "feb": 2, "mar": 3, "abr": 4, "apr": 4,
-                        "may": 5, "jun": 6, "jul": 7, "ago": 8, "aug": 8,
-                        "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dic": 12, "dec": 12,
-                    }
-
-                    def parse_fctv_datetime(item_dict: dict) -> tuple[date | None, str]:
-                        card_text = item_dict.get("cardText", "")
-                        data_attrs = item_dict.get("dataAttrs", "")
-                        text_norm = normalize_search_text(card_text)
-
-                        t_match = time_re.search(card_text)
-                        if not t_match:
-                            return None, ""
-                        extracted_t = f"{int(t_match.group(1)):02d}:{t_match.group(2)}"
-
-                        has_explicit_past_marker = _has_whole_word(text_norm, ["ayer", "yesterday"])
-                        if has_explicit_past_marker:
-                            return today_date - timedelta(days=1), extracted_t
-
-                        dm_match = re.search(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](20\d{2}))?\b", card_text)
-                        if dm_match:
-                            try:
-                                d_val, m_val = int(dm_match.group(1)), int(dm_match.group(2))
-                                y_val = int(dm_match.group(3)) if dm_match.group(3) else today_date.year
-                                if not dm_match.group(3) and m_val < today_date.month - 6:
-                                    y_val += 1
-                                return date(y_val, m_val, d_val), extracted_t
-                            except ValueError:
-                                pass
-
-                        txt_date_match = re.search(
-                            r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\b|\b([a-z]{3,10})\s+(\d{1,2})\b",
-                            text_norm,
-                        )
-                        if txt_date_match:
-                            if txt_date_match.group(1) and txt_date_match.group(2):
-                                d_str, mon_str = txt_date_match.group(1), txt_date_match.group(2)[:3]
-                            else:
-                                mon_str, d_str = txt_date_match.group(3)[:3], txt_date_match.group(4)
-                            if mon_str in month_map:
-                                try:
-                                    m_val = month_map[mon_str]
-                                    d_val = int(d_str)
-                                    y_val = today_date.year + (1 if m_val < today_date.month - 6 else 0)
-                                    return date(y_val, m_val, d_val), extracted_t
-                                except ValueError:
-                                    pass
-
-                        if _has_whole_word(text_norm, ["hoy", "today"]):
-                            return today_date, extracted_t
-                        if _has_whole_word(text_norm, ["manana", "tomorrow"]):
-                            return today_date + timedelta(days=1), extracted_t
-
-                        iso_text_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", card_text)
-                        if iso_text_match:
-                            try:
-                                y, m, d = int(iso_text_match.group(1)), int(iso_text_match.group(2)), int(iso_text_match.group(3))
-                                ev_d = date(y, m, d)
-                                if iso_text_match.group(4) and iso_text_match.group(5):
-                                    return ev_d, f"{int(iso_text_match.group(4)):02d}:{int(iso_text_match.group(5)):02d}"
-                                return ev_d, extracted_t
-                            except ValueError:
-                                pass
-
-                        time_attr_pairs = re.findall(
-                            r"(?:datetime|data-(?:time|start|date|timestamp|kickoff|ts)[a-z0-9_-]*)=([^|]+)",
-                            data_attrs,
-                            flags=re.IGNORECASE,
-                        )
-                        time_attrs_blob = " | ".join(time_attr_pairs)
-
-                        iso_attr_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?", time_attrs_blob)
-                        if iso_attr_match:
-                            try:
-                                y, m, d = int(iso_attr_match.group(1)), int(iso_attr_match.group(2)), int(iso_attr_match.group(3))
-                                ev_d = date(y, m, d)
-                                if ev_d >= today_date:
-                                    if iso_attr_match.group(4) and iso_attr_match.group(5):
-                                        return ev_d, f"{int(iso_attr_match.group(4)):02d}:{int(iso_attr_match.group(5)):02d}"
-                                    return ev_d, extracted_t
-                            except ValueError:
-                                pass
-
-                        ts_match = re.search(r"\b(1[7-9]\d{8}|2\d{9})(\d{3})?\b", time_attrs_blob)
-                        if ts_match:
-                            try:
-                                ts_sec = int(ts_match.group(1))
-                                dt_spain = datetime.fromtimestamp(ts_sec, tz=spain_tz)
-                                ev_d = dt_spain.date()
-                                if ev_d >= today_date:
-                                    return ev_d, f"{dt_spain.hour:02d}:{dt_spain.minute:02d}"
-                            except Exception:
-                                pass
-
-                        return today_date, extracted_t
-
-                    for item in valid_candidates:
+                    for item in candidate_cards:
                         href = item.get("href", "")
-                        if not href:
+                        if not is_event_detail_url(href) or contains_previo_or_previa(href, item.get("cardText", "")):
                             continue
-                        if contains_previo_or_previa(href, item.get("cardText", "")):
-                            continue
-
                         full_url = urljoin(page.url or base_url, href)
                         parsed_url = urlparse(full_url)
-
                         path_lower = parsed_url.path.lower()
-                        if any(
-                            k in path_lower
-                            for k in (
-                                "/volleyball/", "/es/volleyball/", "/voleibol/", "/es/voleibol/",
-                                "silla-de-ruedas", "wheelchair",
-                            )
-                        ):
-                            continue
-
-                        detected_sport_key = "football"
-                        detected_sport_label = "FÚTBOL"
-                        detected_icon = "⚽"
-
-                        if any(k in path_lower for k in ["/tennis/", "/es/tennis/", "/tenis/", "/es/tenis/"]):
-                            detected_sport_key = "tennis"
-                            detected_sport_label = "TENIS"
-                            detected_icon = "🎾"
+                        detected_sport_key, detected_sport_label, detected_icon = "football", "FÚTBOL", "⚽"
+                        if any(k in path_lower for k in ["/tennis/", "/es/tennis/", "/tenis/", "/es/tenis/", "united-cup", "davis-cup"]):
+                            detected_sport_key, detected_sport_label, detected_icon = "tennis", "TENIS", "🎾"
                         elif any(k in path_lower for k in ["/basketball/", "/es/basketball/", "/baloncesto/", "/es/baloncesto/"]):
-                            detected_sport_key = "basketball"
-                            detected_sport_label = "BALONCESTO"
-                            detected_icon = "🏀"
+                            detected_sport_key, detected_sport_label, detected_icon = "basketball", "BALONCESTO", "🏀"
                         elif any(k in path_lower for k in ["/motorsport/", "/es/motorsport/", "/motor/", "/es/motor/"]):
-                            detected_sport_key = "motorsport"
-                            detected_sport_label = "MOTOR"
-                            detected_icon = "🏆"
-
+                            detected_sport_key, detected_sport_label, detected_icon = "motorsport", "MOTOR", "🏆"
                         canonical_url = f"{parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path}"
                         if canonical_url in global_seen_urls:
                             continue
-
-                        current_event_date, extracted_time = parse_fctv_datetime(item)
-                        if not current_event_date or not extracted_time or extracted_time == "LIVE":
+                        t_match = time_re.search(item.get("cardText", ""))
+                        if not t_match:
                             continue
-
-                        if current_event_date < today_date:
-                            continue
-
+                        extracted_time = f"{int(t_match.group(1)):02d}:{t_match.group(2)}"
                         path_parts = [part for part in parsed_url.path.split("/") if part]
-                        comp_str = detected_sport_label
-                        event_str = "EVENTO FCTV33"
-                        try:
-                            match_idx = next((i for i, part in enumerate(path_parts) if "-match-" in part), -1)
-                            if match_idx >= 0:
-                                comp_segment = path_parts[match_idx]
-                                raw_comp_slug = comp_segment.split("-match-", 1)[0]
-                                filename = path_parts[match_idx + 1] if match_idx + 1 < len(path_parts) else ""
-                            else:
-                                filename = path_parts[-1] if path_parts else ""
-                                comp_segment = path_parts[-2] if len(path_parts) >= 2 else ""
-                                raw_comp_slug = re.sub(r"-\d{4,}$", "", comp_segment)
-
-                            comp_str = re.sub(r"-\d{4,}$", "", raw_comp_slug).replace("-", " ").upper().strip()
-                            filename = re.sub(r"\.html?$", "", filename, flags=re.IGNORECASE)
-                            clean_slug = re.sub(r"-\d{1,2}-\d{4}$", "", filename)
-                            clean_slug = re.sub(r"-vs-", " @VS_SEP@ ", clean_slug, flags=re.IGNORECASE)
-                            event_str = clean_slug.replace("-", " ").replace("@VS_SEP@", "-").upper()
-                            event_str = re.sub(r"\s+", " ", event_str).strip()
-                        except Exception:
-                            pass
-
-                        if not event_str or event_str == "EVENTO FCTV33":
-                            continue
-                        if contains_previo_or_previa(comp_str, event_str):
-                            continue
-
-                        raw_lines = clean_fctv_card_lines(str(item.get("cardText", "")).splitlines())
-                        title_candidate = event_str
-                        if detected_sport_label == "MOTOR" and raw_lines:
-                            non_comp_lines = [
-                                ln for ln in raw_lines
-                                if normalize_search_text(ln) not in {
-                                    normalize_search_text(comp_str),
-                                    "motor",
-                                    "deportes de motor",
-                                    "automovilismo",
-                                    "motociclismo",
-                                    "formula 1",
-                                    "fórmula 1",
-                                    "f1",
-                                    "motogp",
-                                    "moto gp",
-                                }
-                            ]
-                            if non_comp_lines:
-                                title_candidate = " - ".join(non_comp_lines).upper()
-
+                        match_idx = next((i for i, part in enumerate(path_parts) if "-match-" in part), -1)
+                        comp_segment = path_parts[match_idx] if match_idx >= 0 else (path_parts[-2] if len(path_parts) >= 2 else "")
+                        filename = path_parts[match_idx + 1] if match_idx >= 0 and match_idx + 1 < len(path_parts) else (path_parts[-1] if path_parts else "")
+                        comp_str = re.sub(r"-\d{4,}$", "", comp_segment.split("-match-", 1)[0]).replace("-", " ").upper().strip()
+                        event_str = re.sub(r"\s+", " ", re.sub(r"\.html?$", "", filename, flags=re.IGNORECASE).replace("-vs-", " - ").replace("-", " ")).strip().upper()
                         allowed, is_fav, final_sport_label, final_icon, final_comp, final_event, comp_key = is_event_allowed_by_futbolenlatv_rules(
-                            sport_label=detected_sport_label,
-                            competition_label=comp_str,
-                            event_title=title_candidate,
-                            raw_lines=raw_lines or [title_candidate],
+                            detected_sport_label, comp_str, event_str, clean_fctv_card_lines(item.get("cardText", "").splitlines())
                         )
                         if not allowed:
                             continue
-
-                        bucket_map = {
-                            "FÚTBOL": "football",
-                            "BALONCESTO": "basketball",
-                            "TENIS": "tennis",
-                            "MOTOR": "motorsport",
-                        }
-                        bucket_key = bucket_map.get(final_sport_label, detected_sport_key)
-
-                        if normalize_search_text(final_comp) == normalize_search_text(final_event):
-                            final_comp = final_sport_label
-
-                        query = parsed_url.query
-                        if "icg=" not in query:
-                            query = f"{query}&" if query else ""
-                            query += "icg=RVM&ilang=es"
-                        elif "ilang=" not in query:
-                            query += "&ilang=es"
-                        scheme = parsed_url.scheme or "https"
-                        normalized_url = f"{scheme}://{parsed_url.netloc}{parsed_url.path}?{query}"
-
                         global_seen_urls.add(canonical_url)
-
+                        bucket_key = {"FÚTBOL": "football", "BALONCESTO": "basketball", "TENIS": "tennis", "MOTOR": "motorsport"}.get(final_sport_label, detected_sport_key)
                         fctv_events_by_sport[bucket_key].append({
-                            "date_obj": current_event_date,
+                            "date_obj": today_date,
                             "hora": extracted_time,
                             "deporte": final_sport_label,
                             "icono": final_icon,
                             "competicion": final_comp,
                             "evento": final_event,
                             "tv_list": [],
-                            "fctv_url": normalized_url,
+                            "fctv_url": full_url,
                             "is_filtered": bool(is_fav),
                             "is_configured": True,
                             "comp_key": comp_key,
@@ -917,12 +644,8 @@ def fetch_fctv_events(domain: str, today_date: date) -> dict:
                         })
                 except Exception as e:
                     print(f"   Aviso escaneando categoría {cat}: {e}")
-
-        except Exception as e:
-            print(f"Error general en exploración FCTV: {e}")
         finally:
             browser.close()
-
     return fctv_events_by_sport
 
 
@@ -944,35 +667,20 @@ def fetch_and_parse_agenda() -> list[dict]:
                 ev_canon = normalize_event_title(ev_copy["evento"], comp_canon)
                 ev_copy["competicion"] = comp_canon
                 ev_copy["evento"] = ev_canon
-                event_key = (
-                    "fctv33",
-                    ev_copy["date_obj"],
-                    ev_copy["hora"],
-                    normalize_search_text(comp_canon),
-                    normalize_search_text(ev_canon),
-                )
+                event_key = ("fctv33", ev_copy["date_obj"], ev_copy["hora"], normalize_search_text(comp_canon), normalize_search_text(ev_canon))
                 if event_key not in seen_events:
                     seen_events.add(event_key)
                     futbolenlatv_results.append(ev_copy)
-    else:
-        print("Aviso: FCTV33 se omitirá en esta generación: no hay un dominio activo válido.")
 
     try:
         with create_http_session() as session:
             response = session.get(WIDGET_URL, headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
         soup = BeautifulSoup(response.content, "html.parser")
-
-        elements = soup.find_all("tr")
-        if not elements:
-            elements = soup.find_all(["article", "li", "div", "section", "p"])
-        if not elements:
-            elements = [node for node in soup.descendants if getattr(node, "name", None)]
-
+        elements = soup.find_all("tr") or soup.find_all(["article", "li", "div", "section", "p"])
         for element in elements:
             if not hasattr(element, "get_text"):
                 continue
-
             el_text = element.get_text(" ", strip=True)
             date_match = DATE_RE.search(el_text)
             if date_match:
@@ -981,25 +689,12 @@ def fetch_and_parse_agenda() -> list[dict]:
                     current_date_obj = date(y, m, d)
                 except ValueError:
                     pass
-
             time_clean, event_str, channels, tournament, text_lines = parse_row_elements(element)
-            if not time_clean or not channels:
+            if not time_clean or not channels or contains_previo_or_previa(el_text, event_str, tournament, *text_lines):
                 continue
-            if contains_previo_or_previa(el_text, event_str, tournament, *text_lines):
-                continue
-
             tv_blob = " ".join(channels).lower()
             blob = normalize_search_text(f"{' '.join(text_lines)} {tournament} {tv_blob}")
-
-            is_motor_row = bool(
-                re.search(
-                    r"(?<![a-z0-9])(?:formula\s*1|f1|formula\s*2|fia\s*formula\s*2|f2|motogp|moto\s*2|moto2|moto\s*3|moto3|formula\s*e|f[oó]rmula\s*e|indycar|indy\s*car|automovilismo|motociclismo|motor|libres|libre|fp\s*[1-3])(?![a-z0-9])",
-                    blob,
-                )
-            )
             comp_name, motor_event_title, is_fav = parse_motor_event(blob, tournament, text_lines)
-            if is_motor_row and not comp_name:
-                continue
             if comp_name:
                 comp_label = normalize_competition_label(comp_name)
                 motor_ev_canon = normalize_event_title(motor_event_title, comp_label)
@@ -1007,70 +702,29 @@ def fetch_and_parse_agenda() -> list[dict]:
                 if event_key in seen_events:
                     continue
                 seen_events.add(event_key)
-
                 futbolenlatv_results.append({
-                    "date_obj": current_date_obj,
-                    "hora": time_clean,
-                    "deporte": "MOTOR",
-                    "icono": "🏆",
-                    "competicion": comp_label,
-                    "evento": motor_ev_canon,
-                    "tv_list": channels,
-                    "fctv_url": "",
-                    "is_filtered": bool(is_fav),
-                    "is_configured": True,
-                    "comp_key": "motor",
-                    "source": "futbolenlatv",
+                    "date_obj": current_date_obj, "hora": time_clean, "deporte": "MOTOR", "icono": "🏆",
+                    "competicion": comp_label, "evento": motor_ev_canon, "tv_list": channels, "fctv_url": "",
+                    "is_filtered": bool(is_fav), "is_configured": True, "comp_key": "motor", "source": "futbolenlatv",
                 })
                 continue
-
-            sport, icon, competition, is_favorite, is_configured, custom_event, comp_key = get_sport_and_competition(
-                blob, tournament, tv_blob, text_lines
-            )
-
+            sport, icon, competition, is_favorite, is_configured, custom_event, comp_key = get_sport_and_competition(blob, tournament, tv_blob, text_lines)
             if not sport:
                 continue
-
             competition_label = normalize_competition_label(competition)
-            normalized_competition = normalize_search_text(competition_label)
-            if (
-                normalized_competition == "brasil serie a"
-                or ("brasil" in normalized_competition and "serie a" in normalized_competition)
-            ):
-                continue
-
-            final_event = custom_event if custom_event else event_str
-            if competition_label:
-                comp_clean_pattern = re.compile(re.escape(competition_label), re.IGNORECASE)
-                final_event = comp_clean_pattern.sub("", final_event)
-
-            final_event = re.sub(r"^[\s\-–—]+|[\s\-–—]+$", "", final_event).strip()
-            final_event = EVENT_CLEANUP_TRAIL_RE.sub("", final_event).strip()
-
+            final_event = re.sub(r"^[\s\-–—]+|[\s\-–—]+$", "", EVENT_CLEANUP_TRAIL_RE.sub("", custom_event or event_str)).strip()
             if not EVENT_TEXT_RE.search(final_event):
                 continue
-
             final_ev_canon = normalize_event_title(final_event, competition_label)
             event_key = ("futbolenlatv", current_date_obj, time_clean, normalize_search_text(competition_label), normalize_search_text(final_ev_canon))
             if event_key in seen_events:
                 continue
             seen_events.add(event_key)
-
             futbolenlatv_results.append({
-                "date_obj": current_date_obj,
-                "hora": time_clean,
-                "deporte": sport.upper(),
-                "icono": icon,
-                "competicion": competition_label,
-                "evento": final_ev_canon,
-                "tv_list": channels,
-                "fctv_url": "",
-                "is_filtered": bool(is_favorite),
-                "is_configured": is_configured,
-                "comp_key": comp_key,
-                "source": "futbolenlatv",
+                "date_obj": current_date_obj, "hora": time_clean, "deporte": sport.upper(), "icono": icon,
+                "competicion": competition_label, "evento": final_ev_canon, "tv_list": channels, "fctv_url": "",
+                "is_filtered": bool(is_favorite), "is_configured": is_configured, "comp_key": comp_key, "source": "futbolenlatv",
             })
-
     except Exception as e:
         print(f"Error cargando la agenda general: {e}")
 

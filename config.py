@@ -185,7 +185,7 @@ BASKETBALL_TEAM_CANONICAL_MAP = {
 
 TEAM_CANONICAL_MAP = {
     "1 fc union berlin": "1. FC UNION BERLIN", "1 fsv mainz 05": "MAINZ 05",
-    "aek athens": "AEK FC", "aj auxerre": "AUXERRE", "angers sco": "ANGERS", "as roma women": "AS ROMA FEMENINO ", "atletico madrid": "AT. MADRID",
+    "aek athens": "AEK FC", "aj auxerre": "AUXERRE", "angers sco": "ANGERS", "as roma women": "AS ROMA FEMENINO", "atletico madrid": "AT. MADRID",
     "bayer 04 leverkusen": "BAYER LEVERKUSEN", "bayern munich": "FC BAYERN", "blackburn rovers": "BLACKBURN", "borussia monchengladbach": "BORUSSIA M'GLADBACH",
     "bournemouth afc": "BOURNEMOUTH", "brighton hove albion": "BRIGHTON",
     "ca osasuna": "OSASUNA", "cd alaves women": "ALAVÉS FEMENINO", "cf estrela amadora sad": "ESTRELA AMADORA", "como": "COMO 1907", "coventry": "COVENTRY CITY",
@@ -286,8 +286,8 @@ EXCLUDED_COMPETITIONS_RE = rx(
 
 SPANISH_TENNIS_PLAYERS_RE = rx(
     r" carlos alcaraz ", r" alcaraz ", r" alejandro davidovich ", r" davidovich ",
-    r" cristina bucsa ", r" bucsa ", r" paula badosa ", r" badosa ",
-    r" jaume munar ", r" munar ", r" rafael jodar ", r" jodar ",
+    r" cristina bucsa ", r" bucsa ", r" paula badosa ", r" badosa ", r" p\.?\s*badosa ",
+    r" jaume munar ", r" munar ", r" rafael jodar ", r" r\.?\s*jodar ", r" jodar ",
     r" dani merida ", r" merida ", r" espana ", r" españa ", r" spain "
 )
 
@@ -336,9 +336,9 @@ EVENT_CLEANUP_TRAIL_RE = re.compile(
 
 TENNIS_EVENT_RE = rx(
     r" tenis ", r" atp ", r" wta ", r" masters ", r" open ",
-    r" itf ", r" torneo de "
+    r" itf ", r" torneo de ", r" united cup "
 )
-DAVIS_CUP_RE = rx(r" davis cup ", r" copa davis ", r" billie jean king cup ")
+DAVIS_CUP_RE = rx(r" davis cup ", r" copa davis ", r" billie jean king cup ", r" united cup ")
 GOLF_RE = rx(r" golf ")
 NBA_RE = rx(
     r"(?<![a-z0-9])(?<!g )(?<!nba )nba(?![a-z0-9])(?!\s*(?:g\s*league|gleague|summer\s*league|2k|draft))",
@@ -460,7 +460,7 @@ COMPETITION_TERMS = (
     "liga", "primera", "segunda", "tercera", "federacion", "division", "grupo",
     "torneo", "serie a", "endesa", "bundesliga", "atp", "wta", "masters",
     "copa", "champions", "superbike", "eredivisie", "euroliga", "euroleague",
-    "nba", "portugal", "portuguesa",
+    "nba", "portugal", "portuguesa", "united cup",
 )
 
 EVENT_SIMILARITY_SYNONYMS = {
