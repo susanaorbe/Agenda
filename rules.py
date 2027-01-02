@@ -46,6 +46,7 @@ from config import (
     TENNIS_EVENT_RE,
     TIME_RE,
     TV_IDENTIFIERS_RE,
+    UNITED_CUP_RE,
     VOLLEYBALL_RE,
     WHEELCHAIR_TENNIS_RE,
     WOMEN_FOOTBALL_COMPETITIONS,
@@ -442,6 +443,15 @@ def get_sport_and_competition(blob: str, raw_tournament: str, tv_blob: str, text
 
     if WHEELCHAIR_TENNIS_RE.search(padded_blob):
         return ("", "", "", False, False, "", "")
+
+    if UNITED_CUP_RE.search(padded_blob):
+        if GOLF_RE.search(padded_tv) or "movistar golf" in padded_blob:
+            return ("", "", "", False, False, "", "")
+        is_fav = bool(SPANISH_TENNIS_PLAYERS_RE.search(padded_blob) or SPAIN_SELECTION_RE.search(padded_blob))
+        if not is_fav:
+            return ("", "", "", False, False, "", "")
+        comp = raw_tournament if raw_tournament and raw_tournament.lower() not in {"tenis", "atp", "wta", ""} else "United Cup"
+        return ("Tenis", "🎾", comp, True, True, "", "tenis")
 
     if TENNIS_EVENT_RE.search(padded_blob):
         if GOLF_RE.search(padded_tv) or "movistar golf" in padded_blob:

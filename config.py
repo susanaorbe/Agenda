@@ -334,9 +334,10 @@ EVENT_CLEANUP_TRAIL_RE = re.compile(
     re.IGNORECASE
 )
 
+UNITED_CUP_RE = rx(r"\bunited\s+cup\b")
 TENNIS_EVENT_RE = rx(
     r" tenis ", r" atp ", r" wta ", r" masters ", r" open ",
-    r" itf ", r" torneo de "
+    r" itf ", r" torneo de ", r" united cup "
 )
 DAVIS_CUP_RE = rx(r" davis cup ", r" copa davis ", r" billie jean king cup ")
 GOLF_RE = rx(r" golf ")
@@ -460,7 +461,7 @@ COMPETITION_TERMS = (
     "liga", "primera", "segunda", "tercera", "federacion", "division", "grupo",
     "torneo", "serie a", "endesa", "bundesliga", "atp", "wta", "masters",
     "copa", "champions", "superbike", "eredivisie", "euroliga", "euroleague",
-    "nba", "portugal", "portuguesa",
+    "nba", "portugal", "portuguesa", "united cup",
 )
 
 EVENT_SIMILARITY_SYNONYMS = {
