@@ -1042,8 +1042,66 @@ function extractEventChannelsForIndex(card) {
     return names;
 }
 
+let channelEventsDataIndex = new Map();
+
+function escapeHtmlText(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function formatDateGroupLabel(dateIso) {
+    if (!dateIso) return 'Fecha por confirmar';
+    if (dateIso === TODAY_DATE_STR) return 'Hoy';
+    const parts = dateIso.split('-');
+    if (parts.length === 3) {
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return dateIso;
+}
+
+function extractEventRecordFromCard(card) {
+    const dateIso = card.getAttribute('data-date') || '';
+    const ts = Number(card.getAttribute('data-ts')) || 0;
+    const hora = (card.getAttribute('data-time') || '').trim();
+    const isLive = card.classList.contains('previous-event') || isEventInPlay(dateIso, ts);
+    const isFav = card.getAttribute('data-filtered') === 'true';
+    const sportTag = (card.querySelector('.sport-tag')?.textContent || '').replace(/\s+/g, ' ').trim();
+    const compName = extractCardCompetitionName(card);
+    const title = (card.querySelector('.stg-event-title')?.textContent || '').replace(/\s+/g, ' ').trim();
+
+    const secondaryChannels = [];
+    const fctvLinks = [];
+    card.querySelectorAll('.stg-channels-row .tv-badge, .stg-channels-row .stg-cdn-channel').forEach(el => {
+        const txt = (el.textContent || '').replace(/^▶\s*/, '').replace(/\s*🔗\s*$/, '').trim();
+        if (txt) secondaryChannels.push(txt);
+    });
+    card.querySelectorAll('.stg-channels-row a.channel-action').forEach(a => {
+        const href = (a.getAttribute('href') || '').trim();
+        const label = (a.textContent || '▶ FCTV33').trim();
+        if (href) fctvLinks.push({ href, label });
+    });
+
+    return {
+        dateIso,
+        ts,
+        hora,
+        isLive,
+        isFav,
+        sportTag,
+        compName,
+        title,
+        secondaryChannels,
+        fctvLinks
+    };
+}
+
 function rebuildChannelEventsIndex() {
     channelEventsIndex = new Map();
+    channelEventsDataIndex = new Map();
+
     const cards = Array.from(document.querySelectorAll('#futbolenlatvTable .stg-event-card'))
         .filter(card => card.id !== 'dynamicEmptyState')
         .filter(card => cleanStr(card.getAttribute('data-source') || '') !== 'fctv33');
@@ -1058,8 +1116,12 @@ function rebuildChannelEventsIndex() {
             }
         });
 
+        const record = extractEventRecordFromCard(card);
         const channels = extractEventChannelsForIndex(card);
         if (!channels.length) continue;
+
+        const dedupSig = `${record.dateIso}|${record.hora}|${cleanStr(record.compName)}|${cleanStr(record.title)}`;
+
         for (const chEntry of channels) {
             const keys = typeof chEntry === 'string'
                 ? [normalizeCatalogLookupKey(chEntry) || cleanStr(chEntry)]
@@ -1071,9 +1133,35 @@ function rebuildChannelEventsIndex() {
                 if (!channelEventsIndex.get(key).includes(clone.outerHTML)) {
                     channelEventsIndex.get(key).push(clone.outerHTML);
                 }
+
+                if (!channelEventsDataIndex.has(key)) {
+                    channelEventsDataIndex.set(key, []);
+                }
+                const list = channelEventsDataIndex.get(key);
+                if (!list.some(item => item._sig === dedupSig)) {
+                    list.push({ ...record, _sig: dedupSig });
+                }
             }
         }
     }
+}
+
+function getEventsRecordsForCatalogChannel(channelOrName) {
+    const isObj = channelOrName && typeof channelOrName === 'object';
+    const channelName = isObj ? (channelOrName.name || '') : String(channelOrName || '');
+    const streamId = isObj
+        ? String(channelOrName.stream_id || extractDaddyLiveId(channelOrName.url) || '')
+        : String(extractDaddyLiveId(channelName) || '');
+    if (streamId && channelEventsDataIndex.has(`id:${streamId}`)) {
+        return channelEventsDataIndex.get(`id:${streamId}`);
+    }
+    const dispKey = cleanStr(getChannelDisplayName(channelName));
+    if (dispKey && channelEventsDataIndex.has(`disp:${dispKey}`)) {
+        return channelEventsDataIndex.get(`disp:${dispKey}`);
+    }
+    const targetKey = normalizeCatalogLookupKey(channelName) || cleanStr(channelName);
+    if (!targetKey) return [];
+    return channelEventsDataIndex.get(targetKey) || channelEventsDataIndex.get(cleanStr(channelName)) || [];
 }
 
 function getEventsHtmlForCatalogChannel(channelOrName) {
@@ -1104,6 +1192,86 @@ function toggleChannelEvents(channelId) {
     filterChannels();
 }
 
+function renderChannelAccordionDrawer(ch, displayName, playable, isDdl, url, escapedId, escapedName) {
+    const records = [...getEventsRecordsForCatalogChannel(ch)].sort((a, b) => {
+        if (a.dateIso !== b.dateIso) return a.dateIso.localeCompare(b.dateIso);
+        return (a.ts || 0) - (b.ts || 0);
+    });
+
+    if (!records.length) {
+        return `<div class="channel-accordion-drawer"><div class="empty-state" style="padding:10px;">Sin eventos para este canal.</div></div>`;
+    }
+
+    const groups = new Map();
+    for (const rec of records) {
+        const key = rec.dateIso || 'sin-fecha';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(rec);
+    }
+
+    const actionBtnHtml = playable
+        ? (isDdl
+            ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedId}')">▶ Reproducir</a>`
+            : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}', '${url}')">▶ Reproducir</a>`)
+        : '';
+
+    const groupsHtml = Array.from(groups.entries()).map(([dateIso, items]) => {
+        const rowsHtml = items.map(rec => {
+            const dateLabel = escapeHtmlText(formatDateGroupLabel(rec.dateIso));
+            const horaLabel = rec.hora === 'LIVE'
+                ? '<span class="time-badge" style="background:#10b981;">LIVE</span>'
+                : `<span class="time-badge">${escapeHtmlText(rec.hora || '--:--')}</span>`;
+            const liveBadge = rec.isLive ? '<span class="live-badge">EN JUEGO</span>' : '';
+            const favPin = rec.isFav ? '<span class="favorite-pin" title="Favorito">📌</span>' : '';
+            const sportComp = [rec.sportTag, rec.compName ? `(${favPin}${rec.compName})` : ''].filter(Boolean).join(' ');
+            const otherBadges = rec.secondaryChannels
+                .filter(c => cleanStr(getChannelDisplayName(c)) !== cleanStr(displayName))
+                .slice(0, 4)
+                .map(c => `<span class="tv-badge">${escapeHtmlText(getChannelDisplayName(c))}</span>`)
+                .join('');
+            const fctvHtml = rec.fctvLinks
+                .map(l => `<a href="${escapeHtmlText(l.href)}" target="_blank" rel="noopener noreferrer" class="channel-action">${escapeHtmlText(l.label)}</a>`)
+                .join('');
+
+            return `
+                <div class="channel-event-row ${rec.isLive ? 'is-live' : ''}">
+                    <div class="channel-event-main">
+                        <span class="date-badge ${rec.dateIso === TODAY_DATE_STR ? 'today' : ''}">${dateLabel}</span>
+                        ${horaLabel}
+                        ${liveBadge}
+                        <span class="channel-event-sep">·</span>
+                        <span class="sport-tag">${sportComp}</span>
+                        <span class="channel-event-sep">·</span>
+                        <span class="channel-event-title">${escapeHtmlText(rec.title)}</span>
+                    </div>
+                    <div class="channel-event-side">
+                        ${otherBadges}
+                        ${fctvHtml}
+                        ${actionBtnHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div class="channel-date-group">
+                <div class="channel-date-divider">${escapeHtmlText(formatDateGroupLabel(dateIso))}</div>
+                ${rowsHtml}
+            </div>
+        `;
+    }).join('');
+
+    return `
+        <div class="channel-accordion-drawer">
+            <div class="channel-accordion-meta">
+                <span>Eventos en ${escapeHtmlText(displayName)}</span>
+                <span>${records.length} ${records.length === 1 ? 'evento' : 'eventos'}</span>
+            </div>
+            ${groupsHtml}
+        </div>
+    `;
+}
+
 function renderChannelsGrid(channels) {
     const grid = document.getElementById('channelsGrid');
     if (!grid) return;
@@ -1123,12 +1291,12 @@ function renderChannelsGrid(channels) {
         const playable = Boolean(url);
         const chId = String(ch.id || '');
         const isExpanded = expandedChannelIds.has(chId);
-        const eventsHtmlList = getEventsHtmlForCatalogChannel(ch);
-        const eventsCount = eventsHtmlList.length;
+        const eventsCount = getEventsRecordsForCatalogChannel(ch).length;
 
         const displayName = getChannelDisplayName(ch.name);
         const escapedName = displayName.replace(/'/g, "\\'");
         const escapedId = chId.replace(/'/g, "\\'");
+        const safeTitle = escapeHtmlText(displayName);
 
         const actionHtml = playable
             ? (isDdl
@@ -1140,24 +1308,22 @@ function renderChannelsGrid(channels) {
             ? `<button type="button" class="letter-btn ${isExpanded ? 'active' : ''}" onclick="toggleChannelEvents('${escapedId}')" style="font-size:0.72rem;padding:3px 7px;">${isExpanded ? '▾' : '▸'} ${eventsCount}</button>`
             : '';
 
-        const eventsDrawerHtml = isExpanded
-            ? `<div class="events-stack" style="width:100%;margin-top:8px;">${
-                eventsCount > 0
-                    ? eventsHtmlList.join('')
-                    : '<div class="empty-state" style="padding:10px;">Sin eventos para este canal.</div>'
-            }</div>`
+        const drawerHtml = isExpanded
+            ? renderChannelAccordionDrawer(ch, displayName, playable, isDdl, url, escapedId, escapedName)
             : '';
 
         return `
-            <div class="channel-card" style="flex-direction:column; align-items:flex-start; gap:8px;">
-                <div class="channel-info" style="width:100%;">
-                    <div class="channel-name" title="${displayName}">${displayName}</div>
+            <div class="channel-card ${isExpanded ? 'is-expanded' : ''}">
+                <div class="channel-card-head">
+                    <div class="channel-info">
+                        <div class="channel-name" title="${safeTitle}">${safeTitle}</div>
+                    </div>
+                    <div class="channel-actions">
+                        ${eventsToggleHtml}
+                        ${actionHtml}
+                    </div>
                 </div>
-                <div class="channel-actions" style="width:100%; justify-content:flex-start;">
-                    ${eventsToggleHtml}
-                    ${actionHtml}
-                </div>
-                ${eventsDrawerHtml}
+                ${drawerHtml}
             </div>
         `;
     }).join('');
@@ -1434,10 +1600,16 @@ function applyFilters() {
           const clone = card.cloneNode(true);
           clone.removeAttribute('id');
           clone.style.display = '';
+          const rec = extractEventRecordFromCard(card);
+          const sig = `${rec.dateIso}|${rec.hora}|${cleanStr(rec.compName)}|${cleanStr(rec.title)}`;
           for (const key of [`id:${TARGET_ID}`, 'disp:m+ laliga']) {
             if (!channelEventsIndex.has(key)) channelEventsIndex.set(key, []);
             if (!channelEventsIndex.get(key).includes(clone.outerHTML)) {
               channelEventsIndex.get(key).push(clone.outerHTML);
+            }
+            if (!channelEventsDataIndex.has(key)) channelEventsDataIndex.set(key, []);
+            if (!channelEventsDataIndex.get(key).some(item => item._sig === sig)) {
+              channelEventsDataIndex.get(key).push({ ...rec, _sig: sig });
             }
           }
         }
