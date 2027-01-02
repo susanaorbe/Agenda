@@ -247,6 +247,9 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
 const CHANNEL_DISPLAY_NAMES = new Map([
     ['m+ laliga', 'M+ LALIGA'],
     ['m. laliga', 'M+ LALIGA'],
+    ['movistar laliga', 'M+ LALIGA'],
+    ['movistar la liga', 'M+ LALIGA'],
+    ['m+ laliga tv', 'M+ LALIGA'],
     ['dazn la liga hd', 'DAZN LaLiga'],
     ['dazn laliga', 'DAZN LaLiga'],
     ['#vamos spain', 'M+ Vamos'],
@@ -1159,9 +1162,7 @@ function getEventsRecordsForCatalogChannel(channelOrName) {
     if (dispKey && channelEventsDataIndex.has(`disp:${dispKey}`)) {
         return channelEventsDataIndex.get(`disp:${dispKey}`);
     }
-    const targetKey = normalizeCatalogLookupKey(channelName) || cleanStr(channelName);
-    if (!targetKey) return [];
-    return channelEventsDataIndex.get(targetKey) || channelEventsDataIndex.get(cleanStr(channelName)) || [];
+    return [];
 }
 
 function getEventsHtmlForCatalogChannel(channelOrName) {
@@ -1177,9 +1178,7 @@ function getEventsHtmlForCatalogChannel(channelOrName) {
     if (dispKey && channelEventsIndex.has(`disp:${dispKey}`)) {
         return channelEventsIndex.get(`disp:${dispKey}`);
     }
-    const targetKey = normalizeCatalogLookupKey(channelName) || cleanStr(channelName);
-    if (!targetKey) return [];
-    return channelEventsIndex.get(targetKey) || channelEventsIndex.get(cleanStr(channelName)) || [];
+    return [];
 }
 
 function toggleChannelEvents(channelId) {
@@ -1211,8 +1210,8 @@ function renderChannelAccordionDrawer(ch, displayName, playable, isDdl, url, esc
 
     const actionBtnHtml = playable
         ? (isDdl
-            ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedId}')">▶ Reproducir</a>`
-            : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}', '${url}')">▶ Reproducir</a>`)
+            ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedId}')">▶ Ver</a>`
+            : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}', '${url}')">▶ Ver</a>`)
         : '';
 
     const groupsHtml = Array.from(groups.entries()).map(([dateIso, items]) => {
@@ -1225,7 +1224,11 @@ function renderChannelAccordionDrawer(ch, displayName, playable, isDdl, url, esc
             const favPin = rec.isFav ? '<span class="favorite-pin" title="Favorito">📌</span>' : '';
             const sportComp = [rec.sportTag, rec.compName ? `(${favPin}${rec.compName})` : ''].filter(Boolean).join(' ');
             const otherBadges = rec.secondaryChannels
-                .filter(c => cleanStr(getChannelDisplayName(c)) !== cleanStr(displayName))
+                .filter(c => {
+                    const mapped = resolveExplicitChannelEquivalence(c);
+                    if (!mapped) return false;
+                    return cleanStr(getChannelDisplayName(c)) !== cleanStr(displayName);
+                })
                 .slice(0, 4)
                 .map(c => `<span class="tv-badge">${escapeHtmlText(getChannelDisplayName(c))}</span>`)
                 .join('');
@@ -1246,7 +1249,6 @@ function renderChannelAccordionDrawer(ch, displayName, playable, isDdl, url, esc
                     </div>
                     <div class="channel-event-side">
                         ${otherBadges}
-                        ${fctvHtml}
                         ${actionBtnHtml}
                     </div>
                 </div>
