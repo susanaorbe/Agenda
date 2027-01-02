@@ -13,15 +13,6 @@ const DADDYLIVE_ALLOWED_HOSTS = new Set([
 
 let playerFallbackTimer = null;
 
-function escapeHtml(str) {
-    return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
-
 async function sha256Hex(text) {
     const data = new TextEncoder().encode(text);
     const hashBuffer = await crypto.subtle.digest("SHA-256", data);
@@ -161,7 +152,7 @@ function hydrateCompetitionLinks() {
         const compName = extractCardCompetitionName(card);
         const pinEl = compMeta.querySelector('.favorite-pin');
         const pinHtml = pinEl ? pinEl.outerHTML : '';
-        const safeLabel = escapeHtml(compName || '');
+        const safeLabel = (compName || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         compMeta.innerHTML = `(${pinHtml}${safeLabel})`;
     });
 }
@@ -199,7 +190,6 @@ const AGENDA_CHANNEL_ALIASES = new Map([
   ['dazn f1', 'DAZN F1 FHD'],
   ['m. laliga', 'M+ LALIGA ID: 84'],
   ['m+ laliga', 'M+ LALIGA ID: 84'],
-  ['movistar laliga', 'M+ LALIGA ID: 84'],
   ['m+ deportes', 'Movistar Deportes 1 FHD'],
   ['teledeporte', 'Teledeporte FHD'],
   ['altitude', 'Altitude Sports HD US'],
@@ -236,7 +226,6 @@ const AGENDA_CHANNEL_ALIASES = new Map([
 const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
     ['m+ laliga', 'M+ LALIGA ID: 84'],
     ['m. laliga', 'M+ LALIGA ID: 84'],
-    ['movistar laliga', 'M+ LALIGA ID: 84'],
     ['dazn laliga', 'DAZN La Liga HD'],
     ['m+ vamos', '#Vamos Spain ID: 521'],
     ['movistar plus+', 'Movistar Supercopa de España (ID 437)'],
@@ -258,8 +247,6 @@ const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
 const CHANNEL_DISPLAY_NAMES = new Map([
     ['m+ laliga', 'M+ LALIGA'],
     ['m. laliga', 'M+ LALIGA'],
-    ['movistar laliga', 'M+ LALIGA'],
-    ['movistar la liga', 'M+ LALIGA'],
     ['dazn la liga hd', 'DAZN LaLiga'],
     ['dazn laliga', 'DAZN LaLiga'],
     ['#vamos spain', 'M+ Vamos'],
@@ -298,7 +285,6 @@ const UNMAPPED_EVENT_CHANNEL_KEYS = new Set([
 const EXPLICIT_STREAM_ID_EQUIVALENCES = [
     { key: 'm+ laliga', name: 'M+ LALIGA', streamId: '84' },
     { key: 'm. laliga', name: 'M+ LALIGA', streamId: '84' },
-    { key: 'movistar laliga', name: 'M+ LALIGA', streamId: '84' },
     { key: 'dazn baloncesto', name: 'DAZN Baloncesto', streamId: '166' },
     { key: 'dazn baloncesto 2', name: 'DAZN Baloncesto 2', streamId: '167' },
     { key: 'dazn baloncesto 3', name: 'DAZN Baloncesto 3', streamId: '168' },
@@ -348,6 +334,7 @@ function ensureEquivalentDaddyLiveChannels() {
         }
     }
 }
+
 
 function normalizeCatalogLookupKey(name) {
     const base = cleanStr(
@@ -1130,9 +1117,7 @@ function renderChannelsGrid(channels) {
         return;
     }
 
-    const htmlChunks = [];
-
-    for (const ch of channels) {
+    grid.innerHTML = channels.map(ch => {
         const isDdl = ch.source === 'daddylive';
         const url = isDdl ? safeDaddyLiveUrl(ch) : safePlayerUrl(ch);
         const playable = Boolean(url);
@@ -1142,52 +1127,40 @@ function renderChannelsGrid(channels) {
         const eventsCount = eventsHtmlList.length;
 
         const displayName = getChannelDisplayName(ch.name);
-        const escapedNameJs = displayName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        const escapedIdJs = chId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        const safeDisplayName = escapeHtml(displayName);
-        const safeUrl = escapeHtml(url || '');
+        const escapedName = displayName.replace(/'/g, "\\'");
+        const escapedId = chId.replace(/'/g, "\\'");
 
         const actionHtml = playable
             ? (isDdl
-                ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedIdJs}')">▶ Ver</a>`
-                : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedNameJs}', '${safeUrl}', '${safeUrl}')">▶ Ver</a>`)
+                ? `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openDaddyLivePlayerById('${escapedId}')">▶ Ver</a>`
+                : `<a href="#reproductor" class="channel-action" onclick="event.preventDefault(); openPlayerModal('${escapedName}', '${url}', '${url}')">▶ Ver</a>`)
             : '<span style="font-size:0.7rem; color:var(--text-muted)">No disponible</span>';
 
         const eventsToggleHtml = eventsCount > 0
-            ? `<button type="button" class="letter-btn ${isExpanded ? 'active' : ''}" onclick="toggleChannelEvents('${escapedIdJs}')" style="font-size:0.72rem;padding:3px 7px;">${isExpanded ? '▾' : '▸'} ${eventsCount}</button>`
+            ? `<button type="button" class="letter-btn ${isExpanded ? 'active' : ''}" onclick="toggleChannelEvents('${escapedId}')" style="font-size:0.72rem;padding:3px 7px;">${isExpanded ? '▾' : '▸'} ${eventsCount}</button>`
             : '';
 
-        htmlChunks.push(`
-            <div class="channel-card${isExpanded ? ' is-expanded' : ''}">
+        const eventsDrawerHtml = isExpanded
+            ? `<div class="events-stack" style="width:100%;margin-top:8px;">${
+                eventsCount > 0
+                    ? eventsHtmlList.join('')
+                    : '<div class="empty-state" style="padding:10px;">Sin eventos para este canal.</div>'
+            }</div>`
+            : '';
+
+        return `
+            <div class="channel-card" style="flex-direction:column; align-items:flex-start; gap:8px;">
                 <div class="channel-info" style="width:100%;">
-                    <div class="channel-name" title="${safeDisplayName}">${safeDisplayName}</div>
+                    <div class="channel-name" title="${displayName}">${displayName}</div>
                 </div>
                 <div class="channel-actions" style="width:100%; justify-content:flex-start;">
                     ${eventsToggleHtml}
                     ${actionHtml}
                 </div>
+                ${eventsDrawerHtml}
             </div>
-        `);
-
-        if (isExpanded) {
-            const drawerBody = eventsCount > 0
-                ? eventsHtmlList.join('')
-                : '<div class="empty-state" style="padding:10px;">Sin eventos para este canal.</div>';
-            htmlChunks.push(`
-                <div class="channel-drawer-slot">
-                    <div class="channel-drawer">
-                        <div class="channel-drawer-head">
-                            <span>Eventos en <strong>${safeDisplayName}</strong></span>
-                            <span class="channel-drawer-count">${eventsCount} ${eventsCount === 1 ? 'evento' : 'eventos'}</span>
-                        </div>
-                        <div class="events-stack">${drawerBody}</div>
-                    </div>
-                </div>
-            `);
-        }
-    }
-
-    grid.innerHTML = htmlChunks.join('');
+        `;
+    }).join('');
 }
 
 function filterChannelsByLetter(mode) {
