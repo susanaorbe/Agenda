@@ -197,9 +197,9 @@ function clearSearchInput(inputId, btnId, callback) {
 
 const AGENDA_CHANNEL_ALIASES = new Map([
   ['dazn f1', 'DAZN F1 FHD'],
-  ['m. laliga', 'M+ LALIGA'],
-  ['m+ laliga', 'M+ LALIGA'],
-  ['movistar laliga', 'M+ LALIGA'],
+  ['m. laliga', 'M+ LALIGA ID: 84'],
+  ['m+ laliga', 'M+ LALIGA ID: 84'],
+  ['movistar laliga', 'M+ LALIGA ID: 84'],
   ['m+ deportes', 'Movistar Deportes 1 FHD'],
   ['teledeporte', 'Teledeporte FHD'],
   ['altitude', 'Altitude Sports HD US'],
@@ -234,9 +234,9 @@ const AGENDA_CHANNEL_ALIASES = new Map([
 ]);
 
 const EVENT_TO_CHANNEL_EQUIVALENCES = new Map([
-    ['m+ laliga', 'M+ LALIGA'],
-    ['m. laliga', 'M+ LALIGA'],
-    ['movistar laliga', 'M+ LALIGA'],
+    ['m+ laliga', 'M+ LALIGA ID: 84'],
+    ['m. laliga', 'M+ LALIGA ID: 84'],
+    ['movistar laliga', 'M+ LALIGA ID: 84'],
     ['dazn laliga', 'DAZN La Liga HD'],
     ['m+ vamos', '#Vamos Spain ID: 521'],
     ['movistar plus+', 'Movistar Supercopa de España (ID 437)'],
@@ -397,7 +397,699 @@ function cleanStr(str) {
         .trim();
 }
 
-function getEventsForCatalogChannel(channelOrName) {
+function normalizeTimeQuery(rawQuery) {
+    const q = (rawQuery || '').toLowerCase().trim();
+    if (!q) return '';
+    const exactTimeMatch = q.match(/^(\d{1,2}):(\d{2})$/);
+    if (exactTimeMatch) {
+        const hh = exactTimeMatch[1].padStart(2, '0');
+        const mm = exactTimeMatch[2];
+        return `${hh}:${mm}`;
+    }
+    const hourColonMatch = q.match(/^(\d{1,2}):$/);
+    if (hourColonMatch) {
+        return `${hourColonMatch[1].padStart(2, '0')}:`;
+    }
+    const colonMinMatch = q.match(/^:(\d{1,2})$/);
+    if (colonMinMatch) {
+        return `:${colonMinMatch[1]}`;
+    }
+    if (q === ':') {
+        return ':';
+    }
+    if (/^\d{1,2}$/.test(q)) {
+        return q;
+    }
+    return '';
+}
+
+function extractCardCompetitionName(tr) {
+    if (!tr) return '';
+    const compEl = tr.querySelector('.comp-meta');
+    if (compEl) {
+        const clone = compEl.cloneNode(true);
+        clone.querySelectorAll('.favorite-pin').forEach(pin => pin.remove());
+        let txt = (clone.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.startsWith('(') && txt.endsWith(')') && txt.length >= 2) {
+            txt = txt.slice(1, -1).trim();
+        }
+        if (txt) return txt;
+    }
+    const sportTag = (tr.querySelector('.sport-tag')?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (sportTag) {
+        return sportTag.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
+    }
+    return '';
+}
+
+function matchesTimeOrTextSearch(tr, rawQuery) {
+    const trimmed = (rawQuery || '').trim();
+    if (!trimmed) return true;
+
+    const rowTime = (tr.getAttribute('data-time') || '').trim();
+    const eventText = cleanStr(tr.querySelector('.stg-event-title')?.textContent || '');
+    const channelTexts = Array.from(
+        tr.querySelectorAll('.stg-channels-row .tv-badge, .stg-channels-row .stg-cdn-channel, .stg-channels-row .channel-action')
+    ).map(el => cleanStr((el.textContent || '').replace(/^▶\s*/, '')));
+    const channelsCombined = channelTexts.join(' ');
+    const normQuery = cleanStr(trimmed);
+
+    const timeNorm = normalizeTimeQuery(trimmed);
+    if (timeNorm && rowTime) {
+        if (/^\d{1,2}$/.test(timeNorm)) {
+            const hh = rowTime.split(':')[0] || '';
+            const mm = rowTime.split(':')[1] || '';
+            if (
+                hh === timeNorm.padStart(2, '0') ||
+                hh.startsWith(timeNorm) ||
+                String(parseInt(hh, 10)) === timeNorm ||
+                mm.startsWith(timeNorm)
+            ) {
+                return true;
+            }
+        } else if (timeNorm.endsWith(':')) {
+            const hhWanted = timeNorm.slice(0, -1).padStart(2, '0');
+            if (rowTime.startsWith(`${hhWanted}:`)) return true;
+        } else if (timeNorm.startsWith(':')) {
+            if (timeNorm === ':') {
+                if (rowTime.includes(':')) return true;
+            } else {
+                const mmWanted = timeNorm.slice(1);
+                const mmActual = rowTime.split(':')[1] || '';
+                if (mmActual.startsWith(mmWanted)) return true;
+            }
+        } else {
+            if (rowTime === timeNorm || rowTime.startsWith(timeNorm)) return true;
+        }
+    }
+
+    return eventText.includes(normQuery) || channelsCombined.includes(normQuery);
+}
+
+function updateStickyHeadingOffset() {
+    const panel = document.getElementById('stickyPanel');
+    if (!panel) return;
+    document.documentElement.style.setProperty('--sticky-panel-height', panel.getBoundingClientRect().height + 'px');
+}
+
+function handleSportChange(changedSport) {
+    const chkFutbol = document.getElementById('chk-futbol');
+    const chkBaloncesto = document.getElementById('chk-baloncesto');
+    const chkTenis = document.getElementById('chk-tenis');
+    const chkMotor = document.getElementById('chk-motor');
+    const chkTodos = document.getElementById('chk-todos');
+
+    const sportCheckboxes = [chkFutbol, chkBaloncesto, chkTenis, chkMotor];
+
+    if (changedSport === 'todos') {
+        const state = chkTodos.checked;
+        sportCheckboxes.forEach(chk => chk.checked = state);
+    } else {
+        const allChecked = sportCheckboxes.every(chk => chk.checked);
+        if (allChecked) {
+            chkTodos.checked = true;
+        } else {
+            chkTodos.checked = false;
+        }
+    }
+    applyFilters();
+}
+
+function setFilter(filterType) {
+    currentFilter = cleanStr(filterType);
+    const isFavView = (currentFilter === 'favoritos');
+
+    document.body.classList.toggle('favorites-view', isFavView);
+    document.querySelectorAll('#futbolenlatv-controls .stat-card').forEach(card => card.classList.remove('active-card'));
+
+    const activeCard = document.getElementById('card-' + currentFilter);
+    if (activeCard) activeCard.classList.add('active-card');
+
+    const compCheckboxes = document.querySelectorAll('.comp-chk');
+    compCheckboxes.forEach(chk => {
+        if (isFavView) {
+            chk.checked = true;
+            chk.disabled = true;
+            chk.style.opacity = '0.6';
+            chk.style.cursor = 'not-allowed';
+        } else {
+            chk.disabled = false;
+            chk.style.opacity = '1';
+            chk.style.cursor = 'pointer';
+        }
+    });
+
+    applyFilters();
+}
+
+function updateStatsForActiveView() {
+    if (currentActiveView === 'futbolenlatv') {
+        const table = document.getElementById('futbolenlatvTable');
+        if (!table) return;
+        const trs = table.getElementsByClassName('stg-event-card');
+
+        if (fixedFavoritesCount === null) {
+            let initialFavs = 0;
+            for (let i = 0; i < trs.length; i++) {
+                const tr = trs[i];
+                if (tr.id === 'dynamicEmptyState') continue;
+                const isFiltered = tr.getAttribute('data-filtered') === 'true';
+                if (isFiltered) {
+                    initialFavs++;
+                }
+            }
+            fixedFavoritesCount = initialFavs;
+        }
+
+        let madCount = 0;
+        let manCount = 0;
+        let tarCount = 0;
+        let nocCount = 0;
+        let proxCount = 0;
+
+        const checkedSports = new Set();
+        document.querySelectorAll('.comp-chk:checked').forEach(chk => { checkedSports.add(cleanStr(chk.value)); });
+
+        const rawSearchQuery = document.getElementById('agendaSearch')?.value || '';
+
+        for (let i = 0; i < trs.length; i++) {
+            const tr = trs[i];
+            if (tr.id === 'dynamicEmptyState') continue;
+
+            const rowSlot = cleanStr(tr.getAttribute('data-slot'));
+            const sport = cleanStr(tr.getAttribute('data-sport'));
+            const rowDate = tr.getAttribute('data-date');
+            const isToday = (rowDate === TODAY_DATE_STR);
+
+            const matchesSport = checkedSports.has('todos') || checkedSports.has(sport);
+            const matchesSearch = matchesTimeOrTextSearch(tr, rawSearchQuery);
+
+            if (matchesSport && matchesSearch) {
+                if (rowDate > TODAY_DATE_STR) proxCount++;
+                else if (isToday) {
+                    if (rowSlot === 'madrugada') madCount++;
+                    else if (rowSlot === 'manana') manCount++;
+                    else if (rowSlot === 'tarde') tarCount++;
+                    else if (rowSlot === 'noche') nocCount++;
+                }
+            }
+        }
+
+        const cardFav = document.querySelector('#card-favoritos .val');
+        const cardMad = document.querySelector('#card-madrugada .val');
+        const cardMan = document.querySelector('#card-manana .val');
+        const cardTar = document.querySelector('#card-tarde .val');
+        const cardNoc = document.querySelector('#card-noche .val');
+        const cardProx = document.querySelector('#card-proximamente .val');
+
+        if (cardFav) cardFav.textContent = fixedFavoritesCount;
+        if (cardMad) cardMad.textContent = madCount;
+        if (cardMan) cardMan.textContent = manCount;
+        if (cardTar) cardTar.textContent = tarCount;
+        if (cardNoc) cardNoc.textContent = nocCount;
+        if (cardProx) cardProx.textContent = proxCount;
+    }
+}
+
+function switchView(viewName) {
+    currentActiveView = viewName;
+    const btnFutbolenlatv = document.getElementById('btn-view-futbolenlatv');
+    const btnChannels = document.getElementById('btn-view-channels');
+
+    const futbolenlatvContainer = document.getElementById('futbolenlatv-view-container');
+    const channelsContainer = document.getElementById('channels-view-container');
+
+    const futbolenlatvControls = document.getElementById('futbolenlatv-controls');
+    const channelsControls = document.getElementById('channels-controls');
+
+    if (btnFutbolenlatv) btnFutbolenlatv.classList.remove('active');
+    if (btnChannels) btnChannels.classList.remove('active');
+
+    futbolenlatvContainer.style.display = 'none';
+    channelsContainer.style.display = 'none';
+    futbolenlatvControls.style.display = 'none';
+    channelsControls.style.display = 'none';
+
+    if (viewName === 'futbolenlatv') {
+        if (btnFutbolenlatv) btnFutbolenlatv.classList.add('active');
+        futbolenlatvContainer.style.display = 'block';
+        futbolenlatvControls.style.display = 'block';
+        setFilter(getCurrentTimeSlotFilter());
+    } else if (viewName === 'channels') {
+        if (btnChannels) btnChannels.classList.add('active');
+        channelsContainer.style.display = 'block';
+        channelsControls.style.display = 'block';
+        currentLetterFilter = 'EVENTOS';
+        document.querySelectorAll('#channels-controls .letter-btn[data-mode]').forEach(btn => {
+            btn.classList.toggle('active', (btn.getAttribute('data-mode') || btn.textContent.trim()) === 'EVENTOS');
+        });
+        loadChannelsCatalog();
+    }
+    updateStickyHeadingOffset();
+}
+
+function rebuildCatalogIndex() {
+    catalogChannelMap = new Map();
+    allCatalogChannels.forEach((ch, idx) => {
+        if (!ch.id) ch.id = `ch-${idx + 1}`;
+        catalogChannelMap.set(String(ch.id), ch);
+    });
+}
+
+async function initApp() {
+    const ddlList = (typeof EMBEDDED_DADDYLIVE_CHANNELS !== 'undefined' && Array.isArray(EMBEDDED_DADDYLIVE_CHANNELS))
+        ? EMBEDDED_DADDYLIVE_CHANNELS.map((ch, i) => ({
+            id: ch.id || `ddl-${i + 1}`,
+            stream_id: ch.stream_id || ch.id || '',
+            name: String(ch.name || '').trim(),
+            url: ch.url || '',
+            image: ch.logo || ch.image || '',
+            source: 'daddylive',
+            badge: 'DDL'
+        })).filter(ch => ch.name)
+        : [];
+
+    allCatalogChannels = [...ddlList];
+    ensureEquivalentDaddyLiveChannels();
+
+    allCatalogChannels.sort((a, b) => {
+        const nameA = (a.name || '').trim();
+        const nameB = (b.name || '').trim();
+        return nameA.localeCompare(nameB, 'es', { sensitivity: 'accent', numeric: true });
+    });
+
+    rebuildCatalogIndex();
+    rebuildChannelEventsIndex();
+    filterChannels();
+    linkAgendaChannelsToCdn();
+    hydrateCompetitionLinks();
+}
+
+async function loadChannelsCatalog() {
+    if (allCatalogChannels.length > 0) {
+        rebuildChannelEventsIndex();
+        filterChannels();
+        return;
+    }
+    await initApp();
+}
+
+function normalizeChannelName(name) {
+    return String(name || '').toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/ (?:id\s*:?\s*\d+|spain|espana|england|deutschland|portugal|france|italia) /g, ' ')
+        .replace(/ (hd|fhd|sd|hevc|4k|us|uk|pt|es|fr|it|de) /g, ' ')
+        .replace(/[^a-z0-9]/g, '')
+        .trim();
+}
+
+function extractCountryCodeFromLabel(label) {
+    const norm = cleanStr(label);
+    if (!norm) return '';
+    if (/ (?:estados unidos|ee\.?\s*uu\.?|usa|u\.s\.) /.test(norm)) return 'US';
+    if (/ (?:reino unido|uk|u\.k\.) /.test(norm)) return 'UK';
+    if (/ (?:portugal|pt) /.test(norm)) return 'PT';
+    if (/ (?:espana|españa|es) /.test(norm)) return 'ES';
+    if (/ (?:alemania|deutschland|de) /.test(norm)) return 'DE';
+    if (/ (?:francia|fr) /.test(norm)) return 'FR';
+    if (/ (?:italia|it) /.test(norm)) return 'IT';
+    if (/ (?:bulgaria|bg) /.test(norm)) return 'BG';
+    if (/ (?:chipre|cy) /.test(norm)) return 'CY';
+    if (/ (?:dinamarca|dk) /.test(norm)) return 'DK';
+    if (/ (?:suecia|se) /.test(norm)) return 'SE';
+    return '';
+}
+
+function resolveMappedFavoriteName(channelName, countryHint = '') {
+    const rawClean = cleanStr(String(channelName || '').replace(/\[\s*\]/g, '').replace(/\s+/g, ' ').trim());
+    const baseKey = rawClean.replace(/\s*[·–—-]\s*[^·–—-]+$/u, '').trim();
+    const countryUpper = String(
+        countryHint || extractCountryCodeFromLabel(channelName) || ''
+    ).toUpperCase().trim();
+
+    if (baseKey === 'sky sport tennis' || baseKey === 'sky sports tennis') {
+        return countryUpper === 'DE' ? 'Sky Sport Tennis FHD DE' : 'Sky Sports Tennis FHD UK';
+    }
+
+    if (AGENDA_CHANNEL_ALIASES.has(rawClean)) {
+        return AGENDA_CHANNEL_ALIASES.get(rawClean);
+    }
+    if (baseKey && AGENDA_CHANNEL_ALIASES.has(baseKey)) {
+        return AGENDA_CHANNEL_ALIASES.get(baseKey);
+    }
+    return null;
+}
+
+function findCatalogChannel(channelName, countryHint = '') {
+    const mappedName = resolveMappedFavoriteName(channelName, countryHint);
+    const targetName = mappedName || channelName;
+    const wanted = normalizeChannelName(targetName);
+    if (!wanted) return null;
+
+    if (mappedName) {
+        const directMapped = allCatalogChannels.find(ch =>
+            cleanStr(ch.name) === cleanStr(mappedName) || normalizeChannelName(ch.name) === wanted
+        );
+        if (directMapped) return directMapped;
+    }
+
+    const hintLower = String(countryHint || '').toLowerCase().trim();
+    if (hintLower) {
+        const exactWithCountry = allCatalogChannels.find(ch => {
+            const rawLower = String(ch.name || '').toLowerCase();
+            return normalizeChannelName(ch.name) === wanted && rawLower.includes(` ${hintLower}`);
+        });
+        if (exactWithCountry) return exactWithCountry;
+    }
+
+    let found = allCatalogChannels.find(ch => normalizeChannelName(ch.name) === wanted);
+    if (found) return found;
+
+    found = allCatalogChannels.find(ch => {
+        const cName = normalizeChannelName(ch.name);
+        return cName.includes(wanted) || wanted.includes(cName);
+    });
+    if (found) return found;
+
+    return null;
+}
+
+function extractDaddyLiveId(rawUrlOrId) {
+    const str = String(rawUrlOrId || '').trim();
+    if (/^\d+$/.test(str)) return str;
+    try {
+        const u = new URL(str);
+        const qId = u.searchParams.get('id');
+        if (qId && /^\d+$/.test(qId)) return qId;
+        const m = u.pathname.match(/stream-(\d+)\.php/i);
+        if (m) return m[1];
+    } catch (_) {
+        const m = str.match(/(?:[?&]id=|stream-)(\d+)/i);
+        if (m) return m[1];
+    }
+    return null;
+}
+
+function safeDaddyLiveUrl(ch) {
+    const rawUrl = String(ch?.url || ch?.player_url || '').trim();
+    let origin = 'https://dlstreams.pk';
+    try {
+        if (rawUrl) {
+            const u = new URL(rawUrl);
+            origin = `${u.protocol}//${u.host}`;
+        }
+    } catch (_) {}
+
+    const streamId = ch?.stream_id || extractDaddyLiveId(rawUrl) || extractDaddyLiveId(ch?.id);
+    if (streamId) {
+        return `${origin}/cast/stream-${streamId}.php`;
+    }
+
+    if (!rawUrl) return null;
+    try {
+        const u = new URL(rawUrl);
+        if ((u.protocol === 'https:' || u.protocol === 'http:') && !u.pathname.toLowerCase().includes('/watch.php')) {
+            return u.href;
+        }
+    } catch (_) {}
+    return null;
+}
+
+function safePlayerUrl(ch) {
+    if (!ch) return null;
+    const raw = String(ch.player_url || ch.url || '').trim();
+    if (!raw) return null;
+    try {
+        const u = new URL(raw);
+        if (u.protocol !== 'https:' || !['cdnlivetv.tv', 'www.cdnlivetv.tv'].includes(u.hostname)) {
+            return null;
+        }
+        return u.href;
+    } catch (_) {
+        return null;
+    }
+}
+
+function safeOkRuEmbedUrl(rawUrl) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return null;
+    const normalized = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
+    try {
+        const u = new URL(normalized);
+        const validHost = u.hostname === 'ok.ru' || u.hostname === 'www.ok.ru';
+        const validPath = /^\/videoembed\/[A-Za-z0-9_-]+\/?$/.test(u.pathname);
+        if (u.protocol !== 'https:' || !validHost || !validPath) {
+            return null;
+        }
+        const videoId = u.pathname.match(/^\/videoembed\/([A-Za-z0-9_-]+)/)?.[1];
+        if (!videoId) return null;
+        return `https://ok.ru/videoembed/${videoId}?nochat=1`;
+    } catch (_) {
+        return null;
+    }
+}
+
+function syncFullscreenButtonLabel() {
+    const btn = document.getElementById('player-fullscreen-btn');
+    if (!btn) return;
+    const dialog = document.getElementById('player-dialog');
+    const content = document.getElementById('player-content');
+    const fsEl = document.fullscreenElement;
+    const isActive = Boolean(fsEl && (fsEl === dialog || fsEl === content || (dialog && dialog.contains(fsEl))));
+    btn.textContent = isActive ? '🗗 Salir pantalla completa' : '⛶ Pantalla completa';
+}
+
+async function togglePlayerFullscreen() {
+    const dialog = document.getElementById('player-dialog');
+    const target = document.getElementById('player-content') || dialog;
+    if (!target) return;
+
+    try {
+        const fsEl = document.fullscreenElement;
+        if (fsEl && (fsEl === dialog || fsEl === target || (dialog && dialog.contains(fsEl)))) {
+            if (typeof document.exitFullscreen === 'function') {
+                await document.exitFullscreen();
+            }
+        } else if (typeof target.requestFullscreen === 'function') {
+            await target.requestFullscreen({ navigationUI: 'hide' });
+        }
+    } catch (_) {
+    } finally {
+        syncFullscreenButtonLabel();
+    }
+}
+
+document.addEventListener('fullscreenchange', syncFullscreenButtonLabel);
+
+function clearPlayerFallbackTimer() {
+    if (playerFallbackTimer !== null) {
+        clearTimeout(playerFallbackTimer);
+        playerFallbackTimer = null;
+    }
+}
+
+function configureExternalFallback(externalUrl) {
+    const link = document.getElementById('player-external-link');
+    const notice = document.getElementById('player-fallback-notice');
+    clearPlayerFallbackTimer();
+    if (notice) notice.style.display = 'none';
+
+    const cleanExternal = String(externalUrl || '').trim();
+    if (!link) return;
+
+    if (!cleanExternal) {
+        link.removeAttribute('href');
+        link.style.display = 'none';
+        return;
+    }
+
+    link.href = cleanExternal;
+    link.style.display = 'inline-flex';
+    link.onclick = (e) => {
+        if (isMobileOrFireTv()) {
+            e.preventDefault();
+            window.location.assign(cleanExternal);
+        }
+    };
+
+    playerFallbackTimer = setTimeout(() => {
+        if (notice) notice.style.display = 'flex';
+    }, 6500);
+}
+
+function openOkRuModal(name, rawUrl) {
+    const titleEl = document.getElementById('player-title');
+    const contentEl = document.getElementById('player-content');
+    const dialog = document.getElementById('player-dialog');
+    if (!titleEl || !contentEl || !dialog) return;
+
+    titleEl.textContent = `Reproduciendo: ${name}`;
+    const validUrl = safeOkRuEmbedUrl(rawUrl);
+    configureExternalFallback(validUrl || rawUrl || '');
+
+    if (!validUrl) {
+        contentEl.innerHTML =
+            `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">URL de OK.ru no válida para <strong>${name}</strong>.</div>`;
+    } else {
+        contentEl.innerHTML =
+            `<iframe src="${validUrl}" style="width:100%; height:100%; border:none;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+    }
+    if (!dialog.open) dialog.showModal();
+    syncFullscreenButtonLabel();
+}
+
+function openPlayerModal(name, url, externalUrl = '') {
+    const titleEl = document.getElementById('player-title');
+    const contentEl = document.getElementById('player-content');
+    const dialog = document.getElementById('player-dialog');
+    if (!titleEl || !contentEl || !dialog) return;
+
+    titleEl.textContent = `Reproduciendo: ${name}`;
+    const cleanUrl = String(url || '').trim();
+    configureExternalFallback(externalUrl || cleanUrl);
+
+    if (!cleanUrl) {
+        contentEl.innerHTML =
+            `<div style="display:flex;height:100%;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;">No hay URL válida para <strong>${name}</strong>.</div>`;
+    } else {
+        contentEl.innerHTML =
+            `<iframe src="${cleanUrl}" style="width:100%; height:100%; border:none; display:block;" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+    }
+
+    if (!dialog.open) dialog.showModal();
+    syncFullscreenButtonLabel();
+}
+
+function openDaddyLivePlayerById(channelId) {
+    const ch = catalogChannelMap.get(String(channelId));
+    if (!ch) {
+        openPlayerModal('Canal DaddyLive', '', '');
+        return;
+    }
+    const castUrl = safeDaddyLiveUrl(ch);
+    const fallbackUrl = String(ch.url || castUrl || '').trim();
+    openPlayerModal(ch.name || 'Canal DaddyLive', castUrl || '', fallbackUrl);
+}
+
+function linkAgendaChannelsToCdn() {
+    document.querySelectorAll('#futbolenlatvTable .stg-cdn-channel').forEach(btn => {
+        const rawName = String(btn.getAttribute('data-ch-name') || '').replace(/\[\s*\]/g, '').replace(/\s+/g, ' ').trim();
+        const countryHint = String(
+            btn.getAttribute('data-ch-country') || extractCountryCodeFromLabel(rawName) || ''
+        ).trim();
+        const mappedName = resolveMappedFavoriteName(rawName, countryHint);
+        const catalogCh = findCatalogChannel(rawName, countryHint);
+        const displayLabel = catalogCh?.name || mappedName || rawName;
+
+        btn.textContent = '▶ ' + displayLabel;
+        btn.onclick = (e) => {
+            e.preventDefault();
+            if (catalogCh?.source === 'daddylive') {
+                openDaddyLivePlayerById(catalogCh.id);
+                return;
+            }
+            const eq = getExplicitStreamEquivalence(rawName) || getExplicitStreamEquivalence(mappedName);
+            if (eq) {
+                const eqUrl = safeDaddyLiveUrl({
+                    stream_id: eq.streamId,
+                    url: `${resolveDaddyLiveBaseOrigin()}/cast/stream-${eq.streamId}.php`
+                });
+                openPlayerModal(catalogCh?.name || eq.name, eqUrl || '', eqUrl || '');
+                return;
+            }
+            const playerUrl = catalogCh ? safePlayerUrl(catalogCh) : null;
+            openPlayerModal(displayLabel, playerUrl || '', catalogCh?.url || '');
+        };
+    });
+
+    document.querySelectorAll('#futbolenlatvTable .stg-event-card').forEach(row => {
+        row.querySelectorAll('.tv-badge').forEach(badge => {
+            badge.removeAttribute('href');
+            badge.classList.remove('channel-chip-link');
+            badge.onclick = null;
+            badge.textContent = badge.textContent.replace(' 🔗', '').replace(' ▶', '').trim();
+        });
+    });
+}
+
+function isEventInPlay(dateIso, timestamp, nowMs = Date.now()) {
+    const TWO_HOURS_MS = 2 * 3600 * 1000;
+    if (dateIso !== TODAY_DATE_STR) return false;
+    return Number.isFinite(timestamp) && timestamp <= nowMs && (nowMs - timestamp) <= TWO_HOURS_MS;
+}
+
+function extractEventChannelsForIndex(card) {
+    if (!card) return [];
+    const names = [];
+    const seen = new Set();
+
+    card.querySelectorAll('.stg-channels-row .tv-badge, .stg-channels-row .stg-cdn-channel').forEach(el => {
+        if (el.classList.contains('channel-action')) return;
+        const raw = String(el.getAttribute('data-ch-name') || el.textContent || '')
+            .replace(/^▶\s*/, '')
+            .replace(/\s*🔗\s*$/, '')
+            .trim();
+        const mappedName = resolveExplicitChannelEquivalence(raw);
+        if (!mappedName) return;
+
+        const wantedStreamId = extractDaddyLiveId(mappedName);
+        const mappedLookup = normalizeCatalogLookupKey(mappedName);
+        const catalogCh = Array.isArray(allCatalogChannels)
+            ? (
+                (wantedStreamId
+                    ? allCatalogChannels.find(ch => String(ch.stream_id || extractDaddyLiveId(ch.url) || '') === String(wantedStreamId))
+                    : null) ||
+                allCatalogChannels.find(ch => cleanStr(ch.name) === cleanStr(mappedName)) ||
+                allCatalogChannels.find(ch => normalizeCatalogLookupKey(ch.name) === mappedLookup)
+            )
+            : null;
+        const display = (catalogCh?.name || mappedName).trim();
+        const displayKey = cleanStr(getChannelDisplayName(display));
+        const key = wantedStreamId ? `id:${wantedStreamId}` : (normalizeCatalogLookupKey(display) || cleanStr(display));
+        if (key && !seen.has(key)) {
+            seen.add(key);
+            names.push({ key, display, displayKey, streamId: wantedStreamId || '' });
+        }
+    });
+
+    return names;
+}
+
+function rebuildChannelEventsIndex() {
+    channelEventsIndex = new Map();
+    const cards = Array.from(document.querySelectorAll('#futbolenlatvTable .stg-event-card'))
+        .filter(card => card.id !== 'dynamicEmptyState')
+        .filter(card => cleanStr(card.getAttribute('data-source') || '') !== 'fctv33');
+
+    for (const card of cards) {
+        const clone = card.cloneNode(true);
+        clone.removeAttribute('id');
+        clone.style.display = '';
+        clone.querySelectorAll('a.channel-action').forEach(a => {
+            if (/fctv33/i.test(a.textContent || '') || /fctv/i.test(a.getAttribute('href') || '')) {
+                a.remove();
+            }
+        });
+
+        const channels = extractEventChannelsForIndex(card);
+        if (!channels.length) continue;
+        for (const chEntry of channels) {
+            const keys = typeof chEntry === 'string'
+                ? [normalizeCatalogLookupKey(chEntry) || cleanStr(chEntry)]
+                : [chEntry.key, chEntry.displayKey ? `disp:${chEntry.displayKey}` : ''].filter(Boolean);
+            for (const key of keys) {
+                if (!channelEventsIndex.has(key)) {
+                    channelEventsIndex.set(key, []);
+                }
+                if (!channelEventsIndex.get(key).includes(clone.outerHTML)) {
+                    channelEventsIndex.get(key).push(clone.outerHTML);
+                }
+            }
+        }
+    }
+}
+
+function getEventsHtmlForCatalogChannel(channelOrName) {
     const isObj = channelOrName && typeof channelOrName === 'object';
     const channelName = isObj ? (channelOrName.name || '') : String(channelOrName || '');
     const streamId = isObj
@@ -425,65 +1117,6 @@ function toggleChannelEvents(channelId) {
     filterChannels();
 }
 
-function renderChannelEventsDrawer(channelDisplayName, eventsList) {
-    if (!eventsList.length) {
-        return '<div class="empty-state" style="padding:12px;">Sin eventos para este canal.</div>';
-    }
-
-    const sorted = [...eventsList].sort((a, b) => (a.ts || 0) - (b.ts || 0));
-    const grouped = new Map();
-    for (const ev of sorted) {
-        const key = ev.dateIso || 'sin-fecha';
-        if (!grouped.has(key)) {
-            grouped.set(key, { label: ev.dateLabel || key, items: [] });
-        }
-        grouped.get(key).items.push(ev);
-    }
-
-    const sectionsHtml = Array.from(grouped.values()).map(group => {
-        const rowsHtml = group.items.map(ev => {
-            const liveClass = ev.isLive ? ' is-live' : '';
-            const livePill = ev.isLive ? '<span class="ch-event-live">EN JUEGO</span>' : '';
-            const otherChannels = (ev.channels || [])
-                .filter(c => cleanStr(getChannelDisplayName(c)) !== cleanStr(channelDisplayName))
-                .map(c => `<span class="ch-event-pill">${escapeHtml(getChannelDisplayName(c))}</span>`)
-                .join('');
-
-            return `
-                <div class="ch-event-row${liveClass}">
-                    <div class="ch-event-time">
-                        <span class="ch-event-hour">${escapeHtml(ev.hora || '--:--')}</span>
-                        ${livePill}
-                    </div>
-                    <div class="ch-event-main">
-                        <span class="ch-event-sport">${escapeHtml(ev.sportTagText || '')}</span>
-                        ${ev.compName ? `<span class="ch-event-comp">${escapeHtml(ev.compName)}</span>` : ''}
-                        <span class="ch-event-title">${escapeHtml(ev.title || '')}</span>
-                    </div>
-                    ${otherChannels ? `<div class="ch-event-pills">${otherChannels}</div>` : ''}
-                </div>
-            `;
-        }).join('');
-
-        return `
-            <div class="ch-events-group">
-                <div class="ch-events-group-label">${escapeHtml(group.label)}</div>
-                <div class="ch-events-rows">${rowsHtml}</div>
-            </div>
-        `;
-    }).join('');
-
-    return `
-        <div class="channel-drawer">
-            <div class="channel-drawer-head">
-                <span>Eventos en <strong>${escapeHtml(channelDisplayName)}</strong></span>
-                <span class="channel-drawer-count">${sorted.length} ${sorted.length === 1 ? 'evento' : 'eventos'}</span>
-            </div>
-            ${sectionsHtml}
-        </div>
-    `;
-}
-
 function renderChannelsGrid(channels) {
     const grid = document.getElementById('channelsGrid');
     if (!grid) return;
@@ -505,8 +1138,8 @@ function renderChannelsGrid(channels) {
         const playable = Boolean(url);
         const chId = String(ch.id || '');
         const isExpanded = expandedChannelIds.has(chId);
-        const eventsList = getEventsForCatalogChannel(ch);
-        const eventsCount = eventsList.length;
+        const eventsHtmlList = getEventsHtmlForCatalogChannel(ch);
+        const eventsCount = eventsHtmlList.length;
 
         const displayName = getChannelDisplayName(ch.name);
         const escapedNameJs = displayName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -537,9 +1170,18 @@ function renderChannelsGrid(channels) {
         `);
 
         if (isExpanded) {
+            const drawerBody = eventsCount > 0
+                ? eventsHtmlList.join('')
+                : '<div class="empty-state" style="padding:10px;">Sin eventos para este canal.</div>';
             htmlChunks.push(`
                 <div class="channel-drawer-slot">
-                    ${renderChannelEventsDrawer(displayName, eventsList)}
+                    <div class="channel-drawer">
+                        <div class="channel-drawer-head">
+                            <span>Eventos en <strong>${safeDisplayName}</strong></span>
+                            <span class="channel-drawer-count">${eventsCount} ${eventsCount === 1 ? 'evento' : 'eventos'}</span>
+                        </div>
+                        <div class="events-stack">${drawerBody}</div>
+                    </div>
                 </div>
             `);
         }
@@ -547,3 +1189,286 @@ function renderChannelsGrid(channels) {
 
     grid.innerHTML = htmlChunks.join('');
 }
+
+function filterChannelsByLetter(mode) {
+    currentLetterFilter = mode;
+    document.querySelectorAll('#channels-controls .letter-btn[data-mode]').forEach(btn => {
+        btn.classList.toggle('active', (btn.getAttribute('data-mode') || btn.textContent.trim()) === mode);
+    });
+    filterChannels();
+}
+
+function filterChannels() {
+    const grid = document.getElementById('channelsGrid');
+    if (grid) {
+        grid.style.display = 'grid';
+    }
+
+    const query = (document.getElementById('channelSearch')?.value || '').toLowerCase();
+
+    const filtered = allCatalogChannels.filter(ch => {
+        const rawName = (ch.name || '').trim();
+        const displayName = getChannelDisplayName(rawName);
+        const lowerDisplay = displayName.toLowerCase();
+        const lowerRaw = rawName.toLowerCase();
+
+        const matchesQuery = lowerDisplay.includes(query) || lowerRaw.includes(query);
+
+        let matchesLetter = true;
+        if (currentLetterFilter === 'EVENTOS') {
+            matchesLetter = getEventsHtmlForCatalogChannel(ch).length > 0;
+        } else if (currentLetterFilter !== 'Todos') {
+            const firstChar = displayName.charAt(0).toUpperCase();
+            if (currentLetterFilter === '#') {
+                matchesLetter = /^[^A-Z]/i.test(firstChar);
+            } else {
+                matchesLetter = (firstChar === currentLetterFilter);
+            }
+        }
+
+        return matchesQuery && matchesLetter;
+    });
+
+    if (currentLetterFilter === 'EVENTOS') {
+        const seenDisplay = new Map();
+        for (const ch of filtered) {
+            const dispKey = cleanStr(getChannelDisplayName(ch.name));
+            const existing = seenDisplay.get(dispKey);
+            const chEvents = getEventsHtmlForCatalogChannel(ch).length;
+            const existingEvents = existing ? getEventsHtmlForCatalogChannel(existing).length : -1;
+            if (!existing || chEvents > existingEvents) {
+                seenDisplay.set(dispKey, ch);
+            }
+        }
+        filtered.length = 0;
+        filtered.push(...seenDisplay.values());
+    }
+
+    filtered.sort((a, b) => {
+        const nameA = getChannelDisplayName(a.name);
+        const nameB = getChannelDisplayName(b.name);
+        return nameA.localeCompare(nameB, 'es', { sensitivity: 'accent', numeric: true });
+    });
+
+    renderChannelsGrid(filtered);
+}
+
+function closePlayerModal() {
+    const dialog = document.getElementById('player-dialog');
+    clearPlayerFallbackTimer();
+    const notice = document.getElementById('player-fallback-notice');
+    if (notice) notice.style.display = 'none';
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        document.exitFullscreen().catch(() => {});
+    }
+    document.getElementById('player-content').innerHTML = '';
+    dialog.close();
+    syncFullscreenButtonLabel();
+}
+
+function highlightPreviousEvents() {
+    const now = Date.now();
+    const rows = Array.from(document.querySelectorAll('#futbolenlatvTable .stg-event-card[data-ts]'));
+
+    rows.forEach(row => {
+        const dateIso = row.getAttribute('data-date') || '';
+        const timestamp = Number(row.getAttribute('data-ts'));
+        if (isEventInPlay(dateIso, timestamp, now)) {
+            row.classList.add('previous-event');
+        } else {
+            row.classList.remove('previous-event');
+        }
+    });
+}
+
+function scrollToTargetEvent(forceScroll = false) {
+    if (!forceScroll && typeof hasPerformedInitialScroll !== 'undefined' && hasPerformedInitialScroll) return;
+    const table = document.getElementById('futbolenlatvTable');
+    if (!table) return;
+    const visibleRows = Array.from(table.getElementsByClassName('stg-event-card')).filter(r => r.style.display !== 'none');
+    if (visibleRows.length === 0) return;
+
+    let targetRow = visibleRows.find(r => r.classList.contains('previous-event'));
+
+    if (!targetRow) {
+        const now = Date.now();
+        targetRow = visibleRows.find(r => {
+            const ts = Number(r.getAttribute('data-ts'));
+            return Number.isFinite(ts) && ts > now;
+        });
+    }
+
+    if (!targetRow) {
+        targetRow = visibleRows[0];
+    }
+
+    if (targetRow) {
+        updateStickyHeadingOffset();
+        const panelHeight = document.getElementById('stickyPanel')?.getBoundingClientRect().height || 0;
+        const rect = targetRow.getBoundingClientRect();
+        const absoluteTop = rect.top + window.scrollY - panelHeight - 14;
+        window.scrollTo({
+            top: Math.max(0, absoluteTop),
+            behavior: 'auto'
+        });
+        hasPerformedInitialScroll = true;
+    }
+}
+
+window.addEventListener('load', async () => {
+    setInterval(highlightPreviousEvents, 60000);
+    if (!hasValidStoredSession()) {
+        try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) {}
+        showAuthPrompt();
+        return;
+    }
+    hideAuthPrompt();
+    await startAgendaApp(false);
+});
+
+window.addEventListener('resize', () => { updateStickyHeadingOffset(); });
+
+if ('ResizeObserver' in window) {
+    const stickyPanel = document.getElementById('stickyPanel');
+    if (stickyPanel) {
+        const stickyObserver = new ResizeObserver(updateStickyHeadingOffset);
+        stickyObserver.observe(stickyPanel);
+    }
+}
+
+function syncCompetitionDropdown(cards) {
+    const selectEl = document.getElementById('agendaCompetitionFilter');
+    if (!selectEl) return;
+
+    const currentSelected = selectEl.value;
+    const compMap = new Map();
+
+    for (const tr of cards) {
+        const rawComp = extractCardCompetitionName(tr);
+        const normKey = cleanStr(rawComp);
+        if (rawComp && normKey && !compMap.has(normKey)) {
+            compMap.set(normKey, rawComp);
+        }
+    }
+
+    const sortedComps = Array.from(compMap.entries()).sort((a, b) =>
+        a[1].localeCompare(b[1], 'es', { sensitivity: 'base', numeric: true })
+    );
+
+    const optionsHtml = ['<option value="">Todas las competiciones</option>'];
+    for (const [normKey, displayLabel] of sortedComps) {
+        const escapedVal = normKey.replace(/"/g, '&quot;');
+        const escapedLbl = displayLabel.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        optionsHtml.push(`<option value="${escapedVal}">${escapedLbl}</option>`);
+    }
+
+    selectEl.innerHTML = optionsHtml.join('');
+    if (currentSelected && compMap.has(currentSelected)) {
+        selectEl.value = currentSelected;
+    } else {
+        selectEl.value = '';
+    }
+}
+
+function applyFilters() {
+    if (currentActiveView === 'futbolenlatv') {
+        const checkedSports = new Set();
+        document.querySelectorAll('.comp-chk:checked').forEach(chk => { checkedSports.add(cleanStr(chk.value)); });
+
+        const rawSearchQuery = document.getElementById('agendaSearch')?.value || '';
+
+        const table = document.getElementById('futbolenlatvTable');
+        if (!table) return;
+        const trs = Array.from(table.getElementsByClassName('stg-event-card')).filter(tr => tr.id !== 'dynamicEmptyState');
+
+        const baseMatchingCards = [];
+        for (const tr of trs) {
+            const rowSlot = cleanStr(tr.getAttribute('data-slot'));
+            const isFiltered = tr.getAttribute('data-filtered') === 'true';
+            const sport = cleanStr(tr.getAttribute('data-sport'));
+            const rowDate = tr.getAttribute('data-date');
+
+            let matchesFilter = false;
+            const matchesSport = checkedSports.has('todos') || checkedSports.has(sport);
+            const matchesSearch = matchesTimeOrTextSearch(tr, rawSearchQuery);
+
+            if (currentFilter === 'favoritos') {
+                matchesFilter = isFiltered;
+            } else if (currentFilter === 'proximamente') {
+                matchesFilter = (rowDate > TODAY_DATE_STR);
+            } else {
+                const isToday = (rowDate === TODAY_DATE_STR);
+                matchesFilter = isToday && (rowSlot === currentFilter);
+            }
+
+            if (matchesFilter && matchesSport && matchesSearch) {
+                baseMatchingCards.push(tr);
+            }
+        }
+
+        syncCompetitionDropdown(baseMatchingCards);
+        const activeCompFilter = cleanStr(document.getElementById('agendaCompetitionFilter')?.value || '');
+
+        let visibleCount = 0;
+        const baseSet = new Set(baseMatchingCards);
+        for (const tr of trs) {
+            if (!baseSet.has(tr)) {
+                tr.style.display = 'none';
+                continue;
+            }
+            const cardCompKey = cleanStr(extractCardCompetitionName(tr));
+            if (activeCompFilter && cardCompKey !== activeCompFilter) {
+                tr.style.display = 'none';
+            } else {
+                tr.style.display = '';
+                visibleCount++;
+            }
+        }
+
+        updateStatsForActiveView();
+
+        let emptyRow = table.querySelector('#dynamicEmptyState');
+        if (visibleCount === 0) {
+            if (!emptyRow) {
+                emptyRow = document.createElement('div');
+                emptyRow.id = 'dynamicEmptyState';
+                emptyRow.className = 'empty-state';
+                emptyRow.textContent = '😴 No hay eventos que coincidan con la selección.';
+                table.appendChild(emptyRow);
+            } else { emptyRow.style.display = ''; }
+        } else {
+            if (emptyRow) emptyRow.style.display = 'none';
+            scrollToTargetEvent(false);
+        }
+    }
+}
+
+// Patch directo para M+ LALIGA (ID 84) - excluyendo ID 276 (LaLigaTV UK)
+(function patchMplusLaLiga84() {
+  const TARGET_ID = '84';
+  const BLOCKED_ID = '276';
+  const origRebuild = window.rebuildChannelEventsIndex;
+  if (typeof origRebuild === 'function') {
+    window.rebuildChannelEventsIndex = function patchedRebuild() {
+      origRebuild.apply(this, arguments);
+      const cards = Array.from(document.querySelectorAll('#futbolenlatvTable .stg-event-card'))
+        .filter(c => c.id !== 'dynamicEmptyState');
+      for (const card of cards) {
+        const chText = Array.from(card.querySelectorAll('.stg-channels-row .tv-badge, .stg-channels-row .stg-cdn-channel'))
+          .map(el => (el.getAttribute('data-ch-name') || el.textContent || '').toLowerCase())
+          .join(' ');
+        if (/\bm[+.]\s*laliga\b/.test(chText) && !chText.includes('276')) {
+          const clone = card.cloneNode(true);
+          clone.removeAttribute('id');
+          clone.style.display = '';
+          for (const key of [`id:${TARGET_ID}`, 'disp:m+ laliga']) {
+            if (!channelEventsIndex.has(key)) channelEventsIndex.set(key, []);
+            if (!channelEventsIndex.get(key).includes(clone.outerHTML)) {
+              channelEventsIndex.get(key).push(clone.outerHTML);
+            }
+          }
+        }
+      }
+    };
+  }
+})();
